@@ -102,6 +102,12 @@
       <!-- OCR et détection -->
       <TabItem Header="OCR et détection">
         <StackPanel Spacing="10" Margin="0,8,8,8">
+          <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto">
+            <TextBlock Classes="label" Text="Lecture du texte" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding OcrEngines}" SelectedItem="{Binding OcrEngine}" MinWidth="160" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint"
+                       Text="tesseract : local et gratuit · claude : lit l'image de chaque bulle, beaucoup plus fiable sur les polices stylisées (payant, clé Claude requise)" />
+          </Grid>
           <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Classes="label" Text="Dossier tessdata" />
             <TextBox Grid.Column="1" Text="{Binding TessdataPath}" />

@@ -1,0 +1,253 @@
+using AutoTrad.Core.Models;
+using OpenCvSharp;
+
+namespace AutoTrad.Core.Analysis;
+
+/// <summary>
+/// Forme réelle d'une bulle, calculée sur l'image d'origine à partir de son rectangle :
+/// - <see cref="Interior"/> : l'intérieur clair de la bulle (sans le contour ni le dessin autour) ;
+/// - <see cref="TextMask"/> : uniquement les lettres (les morceaux de contour sont exclus) ;
+/// - largeur disponible ligne par ligne, pour que le texte suive la forme ovale.
+/// Tous les masques sont relatifs au rectangle <see cref="Bounds"/>.
+/// </summary>
+public sealed class BubbleShape : IDisposable
+{
+    public Box Bounds { get; }
+    public Mat Interior { get; }
+    public Mat TextMask { get; }
+    /// <summary>Couleur du fond de la bulle (BGR).</summary>
+    public Scalar Background { get; }
+    /// <summary>Le fond est-il uni (alors on repeint simplement les lettres) ?</summary>
+    public bool UniformBackground { get; }
+    /// <summary>Hauteur typique d'une lettre du texte d'origine (px), 0 si inconnue.</summary>
+    public double LetterHeight { get; }
+    /// <summary>Nombre de lettres (composantes) détectées : 0 = bulle sans texte.</summary>
+    public int LetterCount { get; }
+
+    private readonly int[] _left;
+    private readonly int[] _right;
+
+    private BubbleShape(Box bounds, Mat interior, Mat textMask, Scalar background, bool uniform, double letterHeight, int letterCount, int safeMargin)
+    {
+        Bounds = bounds;
+        Interior = interior;
+        TextMask = textMask;
+        Background = background;
+        UniformBackground = uniform;
+        LetterHeight = letterHeight;
+        LetterCount = letterCount;
+
+        // Zone sûre pour écrire : l'intérieur rétréci d'une marge.
+        using var safe = new Mat();
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * safeMargin + 1, 2 * safeMargin + 1));
+        Cv2.Erode(interior, safe, kernel, borderType: BorderTypes.Constant, borderValue: Scalar.All(0));
+        _left = new int[interior.Rows];
+        _right = new int[interior.Rows];
+        var idx = safe.GetGenericIndexer<byte>();
+        for (var y = 0; y < safe.Rows; y++)
+        {
+            _left[y] = -1; _right[y] = -1;
+            for (var x = 0; x < safe.Cols; x++) if (idx[y, x] != 0) { _left[y] = x; break; }
+            for (var x = safe.Cols - 1; x >= 0; x--) if (idx[y, x] != 0) { _right[y] = x; break; }
+        }
+    }
+
+    /// <summary>Plage horizontale commune (coordonnées image) à toutes les lignes de y0 à y1, ou null si une ligne est vide.</summary>
+    public (float Left, float Right)? HorizontalSpan(float y0, float y1)
+    {
+        var top = (int)Math.Floor(y0) - Bounds.Y;
+        var bottom = (int)Math.Ceiling(y1) - Bounds.Y;
+        if (top < 0 || bottom >= _left.Length) return null;
+        int left = int.MinValue, right = int.MaxValue;
+        for (var y = top; y <= bottom; y++)
+        {
+            if (_left[y] < 0) return null;
+            left = Math.Max(left, _left[y]);
+            right = Math.Min(right, _right[y]);
+        }
+        return right <= left ? null : (Bounds.X + left, Bounds.X + right);
+    }
+
+    /// <summary>Haut, bas et centre vertical de la zone où l'on peut écrire (coordonnées image).</summary>
+    public (float Top, float Bottom, float CenterY) VerticalExtent()
+    {
+        int top = -1, bottom = -1;
+        double sum = 0, weight = 0;
+        for (var y = 0; y < _left.Length; y++)
+        {
+            if (_left[y] < 0) continue;
+            if (top < 0) top = y;
+            bottom = y;
+            var w = _right[y] - _left[y];
+            sum += y * (double)w; weight += w;
+        }
+        if (top < 0) return (Bounds.Y, Bounds.Bottom, Bounds.Y + Bounds.Height / 2f);
+        return (Bounds.Y + top, Bounds.Y + bottom, Bounds.Y + (float)(sum / weight));
+    }
+
+    public static BubbleShape Analyze(Mat image, Box box, int safeMargin = -1)
+    {
+        var b = box.Clamp(image.Width, image.Height);
+        using var roi = new Mat(image, new Rect(b.X, b.Y, Math.Max(1, b.Width), Math.Max(1, b.Height)));
+        using var gray = roi.Channels() == 1 ? roi.Clone() : roi.CvtColor(ColorConversionCodes.BGR2GRAY);
+
+        var interior = FindInterior(gray, out var backgroundLevel);
+        var text = FindText(gray, interior, backgroundLevel, out var letterHeight, out var letterCount);
+
+        // Couleur et uniformité du fond, hors lettres.
+        using var bgMask = new Mat();
+        using (var textDilated = text.Dilate(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(5, 5))))
+        {
+            Cv2.BitwiseNot(textDilated, bgMask);
+            Cv2.BitwiseAnd(bgMask, interior, bgMask);
+        }
+        Scalar mean = Scalar.All(255), std = Scalar.All(0);
+        if (Cv2.CountNonZero(bgMask) > 0) Cv2.MeanStdDev(roi, out mean, out std, bgMask);
+        var maxStd = Math.Max(std.Val0, Math.Max(std.Val1, std.Val2));
+
+        if (safeMargin < 0) safeMargin = Math.Max(5, (int)(Math.Min(b.Width, b.Height) * 0.08));
+        return new BubbleShape(b, interior, text, mean, maxStd <= 14, letterHeight, letterCount, safeMargin);
+    }
+
+    /// <summary>
+    /// Intérieur = la zone claire connexe au centre de la bulle, trous des lettres comblés.
+    /// On n'utilise PAS de fermeture morphologique large : elle ferait déborder la zone par-dessus
+    /// le contour vers les marges blanches ou les nuages.
+    /// </summary>
+    private static Mat FindInterior(Mat gray, out double backgroundLevel)
+    {
+        var w = gray.Width; var h = gray.Height;
+        // Niveau du fond : pixels clairs de la zone centrale (la bulle peut être légèrement teintée).
+        using var center = new Mat(gray, new Rect(w / 4, h / 4, Math.Max(1, w / 2), Math.Max(1, h / 2)));
+        backgroundLevel = Percentile(center, 0.85);
+        var threshold = Math.Max(90, backgroundLevel - 45);
+
+        using var bright = gray.Threshold(threshold, 255, ThresholdTypes.Binary);
+        // Érosion légère : coupe les « ponts » d'un ou deux pixels à travers un contour fin ou anticrénelé.
+        using var eroded = bright.Erode(Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3)));
+        using var labels = new Mat();
+        using var stats = new Mat();
+        using var centroids = new Mat();
+        var n = Cv2.ConnectedComponentsWithStats(eroded, labels, stats, centroids, PixelConnectivity.Connectivity4);
+
+        // La composante la plus présente dans l'ellipse centrale.
+        var votes = new int[n];
+        var li = labels.GetGenericIndexer<int>();
+        double cx = w / 2.0, cy = h / 2.0, rx = w * 0.35, ry = h * 0.35;
+        for (var y = (int)(cy - ry); y < cy + ry; y++)
+        for (var x = (int)(cx - rx); x < cx + rx; x++)
+        {
+            if (y < 0 || y >= h || x < 0 || x >= w) continue;
+            var dx = (x - cx) / rx; var dy = (y - cy) / ry;
+            if (dx * dx + dy * dy > 1) continue;
+            var l = li[y, x];
+            if (l > 0) votes[l]++;
+        }
+        var best = Enumerable.Range(1, Math.Max(0, n - 1)).DefaultIfEmpty(0).MaxBy(l => l < votes.Length ? votes[l] : 0);
+
+        var interior = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
+        if (best > 0 && votes[best] > 0)
+        {
+            using var component = new Mat();
+            Cv2.Compare(labels, Scalar.All(best), component, CmpTypes.EQ);
+            // Combler les trous (les lettres) en remplissant le contour extérieur.
+            Cv2.FindContours(component, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxNone);
+            Cv2.DrawContours(interior, contours, -1, Scalar.All(255), thickness: -1);
+            Cv2.Dilate(interior, interior, Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3)));
+        }
+
+        // Si la zone touche largement les bords du rectangle, elle a fui (marge blanche, nuage…) :
+        // on la limite à l'ellipse inscrite, légèrement agrandie.
+        if (best == 0 || TouchesBorder(interior) > 0.15)
+        {
+            using var ellipse = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
+            ellipse.Ellipse(new Point(w / 2, h / 2), new Size((int)(w * 0.52), (int)(h * 0.52)), 0, 0, 360, Scalar.All(255), -1);
+            if (best == 0) ellipse.CopyTo(interior);
+            else Cv2.BitwiseAnd(interior, ellipse, interior);
+        }
+        return interior;
+    }
+
+    /// <summary>
+    /// Lettres = composantes sombres à l'intérieur de la bulle, de taille compatible avec du texte.
+    /// Les morceaux de contour (longs, collés au bord de l'intérieur) sont écartés.
+    /// </summary>
+    private static Mat FindText(Mat gray, Mat interior, double backgroundLevel, out double letterHeight, out int letterCount)
+    {
+        var text = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
+        letterHeight = 0; letterCount = 0;
+
+        using var dark = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.BinaryInv);
+        Cv2.BitwiseAnd(dark, interior, dark);
+
+        // Bande au bord de l'intérieur : un morceau de contour y passe l'essentiel de son temps.
+        using var inner = interior.Erode(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)), borderType: BorderTypes.Constant, borderValue: Scalar.All(0));
+        using var labels = new Mat();
+        using var stats = new Mat();
+        using var centroids = new Mat();
+        var n = Cv2.ConnectedComponentsWithStats(dark, labels, stats, centroids, PixelConnectivity.Connectivity8);
+
+        var interiorRect = Cv2.BoundingRect(interior);
+        var maxH = Math.Max(8, interiorRect.Height * 0.4);
+        var maxW = Math.Max(8, interiorRect.Width * 0.9);
+        var heights = new List<int>();
+        var keep = new bool[n];
+        var li = labels.GetGenericIndexer<int>();
+        var ii = inner.GetGenericIndexer<byte>();
+        var insideCount = new int[n];
+        for (var y = 0; y < labels.Rows; y++)
+        for (var x = 0; x < labels.Cols; x++)
+        {
+            var l = li[y, x];
+            if (l > 0 && ii[y, x] != 0) insideCount[l]++;
+        }
+
+        for (var l = 1; l < n; l++)
+        {
+            var cw = stats.At<int>(l, (int)ConnectedComponentsTypes.Width);
+            var ch = stats.At<int>(l, (int)ConnectedComponentsTypes.Height);
+            var area = stats.At<int>(l, (int)ConnectedComponentsTypes.Area);
+            if (area < 3) continue;                       // poussière
+            if (ch > maxH || cw > maxW) continue;          // trop grand pour une lettre : contour, dessin
+            if (insideCount[l] < area * 0.5) continue;     // collé au bord : morceau de contour
+            keep[l] = true;
+            if (ch >= 6) heights.Add(ch);
+        }
+
+        var ti = text.GetGenericIndexer<byte>();
+        for (var y = 0; y < labels.Rows; y++)
+        for (var x = 0; x < labels.Cols; x++)
+            if (keep[li[y, x]]) ti[y, x] = 255;
+        letterCount = keep.Count(k => k);
+        if (heights.Count > 0)
+        {
+            heights.Sort();
+            letterHeight = heights[(int)(heights.Count * 0.75)]; // capitales plutôt que ponctuation
+        }
+        return text;
+    }
+
+    private static double TouchesBorder(Mat mask)
+    {
+        var w = mask.Width; var h = mask.Height;
+        var idx = mask.GetGenericIndexer<byte>();
+        var touching = 0;
+        for (var x = 0; x < w; x++) { if (idx[0, x] != 0) touching++; if (idx[h - 1, x] != 0) touching++; }
+        for (var y = 0; y < h; y++) { if (idx[y, 0] != 0) touching++; if (idx[y, w - 1] != 0) touching++; }
+        return touching / (2.0 * (w + h));
+    }
+
+    private static double Percentile(Mat gray, double p)
+    {
+        gray.GetArray(out byte[] values);
+        if (values.Length == 0) return 255;
+        Array.Sort(values);
+        return values[(int)Math.Min(values.Length - 1, values.Length * p)];
+    }
+
+    public void Dispose()
+    {
+        Interior.Dispose();
+        TextMask.Dispose();
+    }
+}

@@ -6,6 +6,7 @@
   "OllamaEndpoint": "http://localhost:11434",
   "TessdataPath": "models/tessdata",
   "OcrLanguage": "eng",
+  "OcrEngine": "tesseract",
   "BubbleModelPath": "models/bubbles.onnx",
   "DetectionConfidence": 0.35,
   "Translation": {
@@ -21,9 +22,10 @@
     "MinFontSize": 10,
     "MaxFontSize": 42,
     "LineSpacing": 1.1,
-    "PaddingX": 0.14,
-    "PaddingY": 0.16,
+    "PaddingX": 0.08,
+    "PaddingY": 0.10,
     "Color": "#000000",
-    "StrokeWidth": 0
+    "StrokeWidth": 0,
+    "MaxScaleVsOriginal": 1.2
   }
 }

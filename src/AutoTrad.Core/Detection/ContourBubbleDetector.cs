@@ -21,11 +21,13 @@ public sealed class ContourBubbleDetector : IBubbleDetector
     {
         using var gray = image.Channels() == 1 ? image.Clone() : image.CvtColor(ColorConversionCodes.BGR2GRAY);
         using var bright = gray.Threshold(BrightThreshold, 255, ThresholdTypes.Binary);
-        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(3, 3));
-        // Refermer les trous laissés par les lettres pour obtenir des zones pleines.
-        using var closed = bright.MorphologyEx(MorphTypes.Close, kernel, iterations: 1);
+        // Érosion légère : sépare deux bulles qui se touchent, ou une bulle et la marge blanche entre deux cases,
+        // quand le contour qui les sépare est fin ou anticrénelé.
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3));
+        using var separated = bright.Erode(kernel, iterations: 2);
+        RemoveGutterRows(separated);
 
-        Cv2.FindContours(closed, out var contours, out _, RetrievalModes.CComp, ContourApproximationModes.ApproxSimple);
+        Cv2.FindContours(separated, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
 
         // Surface de référence : un « écran » de lecture, pour que les longues bandes webtoon ne faussent pas les seuils.
         var imageArea = (double)image.Width * Math.Min(image.Height, image.Width * 1.5);
@@ -38,6 +40,10 @@ public sealed class ContourBubbleDetector : IBubbleDetector
             var fill = area / Math.Max(1, rect.Width * rect.Height);
             if (fill < MinFillRatio) continue;
             if (rect.Width < 20 || rect.Height < 15) continue;
+            // Zone qui traverse toute la largeur : marge blanche entre deux cases, pas une bulle.
+            if (rect.X <= 2 && rect.Right >= image.Width - 2) continue;
+            // On rend les 2 pixels retirés par l'érosion.
+            rect = new Rect(rect.X - 2, rect.Y - 2, rect.Width + 4, rect.Height + 4).Intersect(new Rect(0, 0, image.Width, image.Height));
 
             // La bulle doit contenir du texte : proportion de pixels sombres dans le contour rempli.
             using var mask = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
@@ -54,5 +60,18 @@ public sealed class ContourBubbleDetector : IBubbleDetector
         }
 
         return Nms.Apply(results, 0.3);
+    }
+
+    /// <summary>
+    /// Les marges blanches entre deux cases (lignes presque entièrement claires) sont retirées du masque :
+    /// une bulle sans contour qui déborde dans la marge reste ainsi une zone séparée au lieu d'être absorbée.
+    /// </summary>
+    private static void RemoveGutterRows(Mat bright)
+    {
+        using var rowSums = new Mat();
+        Cv2.Reduce(bright, rowSums, ReduceDimension.Column, ReduceTypes.Avg, MatType.CV_32F);
+        var threshold = 255 * 0.97f;
+        for (var y = 0; y < bright.Rows; y++)
+            if (rowSums.At<float>(y, 0) >= threshold) bright.Row(y).SetTo(Scalar.All(0));
     }
 }

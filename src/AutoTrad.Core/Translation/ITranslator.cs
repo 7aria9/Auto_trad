@@ -43,3 +43,11 @@ public sealed class ManualTranslator : ITranslator
     public Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<string>>(texts.Select(_ => "").ToList());
 }
+
+/// <summary>Moteur non configuré (clé manquante…) : l'erreur est levée seulement quand on traduit.</summary>
+public sealed class UnavailableTranslator(string reason) : ITranslator
+{
+    public string Name => "Non configuré";
+    public Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default) =>
+        throw new InvalidOperationException(reason);
+}

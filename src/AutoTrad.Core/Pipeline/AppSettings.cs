@@ -31,6 +31,8 @@ public sealed class AppSettings
     /// <summary>Chemins absolus, ou relatifs au dossier de l'exécutable.</summary>
     public string TessdataPath { get; set; } = "models/tessdata";
     public string OcrLanguage { get; set; } = "eng";
+    /// <summary>tesseract (local, gratuit) | claude (vision : plus fiable, payant, nécessite la clé Claude)</summary>
+    public string OcrEngine { get; set; } = "tesseract";
     /// <summary>Modèle YOLO ONNX de détection de bulles (optionnel : sinon détection par contours).</summary>
     public string? BubbleModelPath { get; set; } = "models/bubbles.onnx";
     public float DetectionConfidence { get; set; } = 0.35f;

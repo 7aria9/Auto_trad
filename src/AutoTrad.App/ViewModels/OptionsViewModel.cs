@@ -19,6 +19,8 @@ public sealed partial class OptionsViewModel : ObservableObject
 
     public string[] Translators { get; } = ["claude", "deepl", "ollama", "manual"];
     public string[] Efforts { get; } = ["low", "medium", "high"];
+    public string[] OcrEngines { get; } = ["tesseract", "claude"];
+    public string OcrEngine { get => Settings.OcrEngine; set => Settings.OcrEngine = value; }
 
     [ObservableProperty] private string _claudeKey;
     [ObservableProperty] private string _deepLKey;

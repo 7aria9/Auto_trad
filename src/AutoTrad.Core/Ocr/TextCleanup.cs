@@ -16,9 +16,29 @@ public static partial class TextCleanup
         text = text.Replace('\n', ' ');
         text = Spaces().Replace(text, " ").Trim();
         text = text.Replace(" ,", ",").Replace(" .", ".").Replace(" !", "!").Replace(" ?", "?");
+        text = StraySymbols().Replace(text, " ");
+        text = Spaces().Replace(text, " ").Trim();
         return text;
     }
 
+    /// <summary>
+    /// Décide si un mot lu par l'OCR est gardé : bonne confiance, ou mot composé surtout de lettres.
+    /// Les symboles isolés (/, \, ~, —, «  ») viennent presque toujours du contour ou du dessin.
+    /// </summary>
+    public static bool KeepWord(string word, float confidence, float minConfidence)
+    {
+        var letters = word.Count(char.IsLetterOrDigit);
+        if (letters == 0) return IsPunctuation().IsMatch(word) && confidence >= minConfidence;
+        var ratio = letters / (double)word.Length;
+        if (confidence >= minConfidence) return ratio >= 0.5 || letters >= 2;
+        // Confiance moyenne : seulement les vrais mots (au moins 2 lettres, peu de symboles).
+        return confidence >= minConfidence * 0.6 && letters >= 2 && ratio >= 0.6;
+    }
+
+    [GeneratedRegex(@"^[.!?…,'""-]+$")] private static partial Regex IsPunctuation();
+
     [GeneratedRegex(@"(\w)-\s*\n\s*(?=\w)")] private static partial Regex HyphenBreak();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
+    /// <summary>Symboles isolés entre espaces ou en bord de texte.</summary>
+    [GeneratedRegex(@"(?<=^|\s)[/\\|~_^=+*<>()\[\]{}—–]+(?=\s|$)")] private static partial Regex StraySymbols();
 }
