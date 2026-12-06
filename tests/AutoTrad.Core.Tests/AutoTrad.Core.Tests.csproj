@@ -11,6 +11,9 @@
     <ProjectReference Include="..\..\src\AutoTrad.Core\AutoTrad.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="Fixtures\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

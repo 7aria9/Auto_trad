@@ -1,3 +1,4 @@
+using AutoTrad.Core.Analysis;
 using AutoTrad.Core.Detection;
 using AutoTrad.Core.Inpainting;
 using AutoTrad.Core.Models;
@@ -36,11 +37,29 @@ public class PipelineTests
     }
 
     [Fact]
+    public void ContourDetector_FindsBubbleThatMergesIntoWhiteGutter()
+    {
+        // Bulle sans contour côté marge : sa zone blanche touche la bande blanche qui traverse la page.
+        using var img = new Mat(new Size(600, 700), MatType.CV_8UC3, new Scalar(90, 140, 190));
+        img.Rectangle(new Rect(0, 300, 600, 60), Scalar.White, -1);
+        img.Ellipse(new Point(300, 250), new Size(160, 90), 0, 0, 360, Scalar.White, -1);
+        img.Ellipse(new Point(300, 250), new Size(160, 90), 0, 180, 360, Scalar.Black, 3);
+        img.PutText("WHERE ARE", new Point(215, 235), HersheyFonts.HersheyDuplex, 0.8, Scalar.Black, 2);
+        img.PutText("YOU GOING?", new Point(205, 270), HersheyFonts.HersheyDuplex, 0.8, Scalar.Black, 2);
+
+        var found = new ContourBubbleDetector().Detect(img);
+
+        var bubble = Assert.Single(found);
+        Assert.InRange(bubble.Box.Y, 150, 175);
+        Assert.InRange(bubble.Box.Bottom, 290, 305);
+    }
+
+    [Fact]
     public void Eraser_RemovesText_ButKeepsBubbleOutline()
     {
         using var img = SyntheticPage.Create();
         var r = SyntheticPage.Bubble1;
-        new OpenCvTextEraser().Erase(img, ToBox(r));
+        using (var shape = BubbleShape.Analyze(img, ToBox(r))) new OpenCvTextEraser().Erase(img, shape);
 
         // Centre de la bulle : plus aucun pixel sombre.
         var inner = new Rect(r.X + r.Width / 4, r.Y + r.Height / 4, r.Width / 2, r.Height / 2);
@@ -104,7 +123,7 @@ public class PipelineTests
     private sealed class FakeOcr : IOcrEngine
     {
         private int _n;
-        public string Recognize(Mat crop) => $"LINE {++_n}";
+        public string Recognize(Mat crop, Mat? textMask = null) => $"LINE {Interlocked.Increment(ref _n)}";
     }
 
     private sealed class FakeTranslator : ITranslator

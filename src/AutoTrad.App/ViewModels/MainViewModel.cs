@@ -50,7 +50,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SaveSettingsQuietly();
         if (_pipeline is not null)
         {
-            try { _pipeline.Translator = PipelineFactory.CreateTranslator(_settings); }
+            try { _pipeline.Translator = PipelineFactory.CreateTranslatorOrPlaceholder(_settings); }
             catch (Exception ex) { StatusText = ex.Message; }
         }
         StatusText = MissingSetupHint() ?? $"Moteur de traduction : {value}.";
@@ -80,10 +80,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Ce qui manque pour pouvoir traduire, ou null si tout est prêt.</summary>
     private string? MissingSetupHint()
     {
-        if (!File.Exists(Path.Combine(_settings.ResolvedTessdataPath, _settings.OcrLanguage + ".traineddata")))
+        if (_settings.OcrEngine == "tesseract" && !File.Exists(Path.Combine(_settings.ResolvedTessdataPath, _settings.OcrLanguage + ".traineddata")))
             return "Données d'OCR introuvables : indiquez le dossier tessdata dans Options › Paramètres.";
         return _settings.Translator switch
         {
+            _ when _settings.OcrEngine == "claude" && SecretStore.Get(SecretStore.AnthropicKey) is null => "La lecture par Claude nécessite votre clé Claude (Options › Paramètres).",
             "claude" when SecretStore.Get(SecretStore.AnthropicKey) is null => "Ajoutez votre clé Claude dans Options › Paramètres pour traduire.",
             "deepl" when SecretStore.Get(SecretStore.DeepLKey) is null => "Ajoutez votre clé DeepL dans Options › Paramètres pour traduire.",
             _ => null,

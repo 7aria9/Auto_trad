@@ -1,3 +1,4 @@
+using AutoTrad.Core.Analysis;
 using AutoTrad.Core.Detection;
 using AutoTrad.Core.Inpainting;
 using AutoTrad.Core.Models;
@@ -30,12 +31,26 @@ public sealed class TranslationPipeline(
         using var image = LoadImage(imagePath);
         var page = new PageDocument { ImagePath = Path.GetFullPath(imagePath), Width = image.Width, Height = image.Height };
 
-        foreach (var (box, confidence) in detector.Detect(image))
+        var detections = detector.Detect(image);
+        var texts = new string?[detections.Count];
+        // Lecture en parallèle (utile pour un OCR distant ; Tesseract se sérialise de lui-même).
+        Parallel.For(0, detections.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
         {
-            using var crop = new Mat(image, new Rect(box.X, box.Y, box.Width, box.Height));
-            var text = ocr.Recognize(crop);
-            if (text.Count(char.IsLetterOrDigit) < 2) continue; // bulle vide ou faux positif
-            page.Bubbles.Add(new Bubble { Index = page.Bubbles.Count + 1, Bounds = box, Confidence = confidence, SourceText = text });
+            var box = detections[i].Box;
+            using var shape = BubbleShape.Analyze(image, box);
+            if (shape.LetterCount < 2) return; // bulle vide ou faux positif
+            using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
+            texts[i] = ocr.Recognize(crop, shape.TextMask);
+        });
+
+        for (var i = 0; i < detections.Count; i++)
+        {
+            var text = texts[i];
+            if (text is null || text.Count(char.IsLetterOrDigit) < 2) continue;
+            page.Bubbles.Add(new Bubble
+            {
+                Index = page.Bubbles.Count + 1, Bounds = detections[i].Box, Confidence = detections[i].Confidence, SourceText = text,
+            });
         }
         return page;
     }
@@ -57,15 +72,24 @@ public sealed class TranslationPipeline(
             .Where(b => !b.Skip && !string.IsNullOrWhiteSpace(b.TranslatedText) && (b.Validated || !onlyValidated))
             .ToList();
 
-        foreach (var b in bubbles) eraser.Erase(image, b.Bounds);
-
-        using var bitmap = SKBitmap.Decode(image.ImEncode(".png"));
-        using (var canvas = new SKCanvas(bitmap))
+        // Formes calculées sur l'image d'origine, avant tout effacement.
+        var shapes = bubbles.Select(b => BubbleShape.Analyze(image, b.Bounds)).ToList();
+        try
         {
-            foreach (var b in bubbles) renderer.Draw(canvas, b.Bounds, b.TranslatedText);
+            foreach (var shape in shapes) eraser.Erase(image, shape);
+
+            using var bitmap = SKBitmap.Decode(image.ImEncode(".png"));
+            using (var canvas = new SKCanvas(bitmap))
+            {
+                for (var i = 0; i < bubbles.Count; i++) renderer.Draw(canvas, bubbles[i].Bounds, bubbles[i].TranslatedText, shapes[i]);
+            }
+            using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            return data.ToArray();
         }
-        using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
-        return data.ToArray();
+        finally
+        {
+            foreach (var shape in shapes) shape.Dispose();
+        }
     }
 
     public void RenderToFile(PageDocument page, string outputPath, bool onlyValidated = true)

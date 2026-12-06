@@ -4,14 +4,14 @@ Programme C# (.NET 8) qui charge une image ou un chapitre entier, détecte les b
 lit le texte anglais (OCR), le traduit automatiquement, vous laisse relire et valider, puis efface
 le texte d'origine et écrit la traduction à sa place.
 
-![Avant / après](docs/avant-apres.png)
+![Avant / après](docs/avant-apres-webtoon.png)
 
 ## Ce qui tourne en local, ce qui passe par une API
 
 | Étape | Outil | Local ? |
 |---|---|---|
 | Détection des bulles | Modèle YOLO ONNX (optionnel) via ONNX Runtime, sinon détection par contours OpenCV | Oui |
-| OCR (anglais) | Tesseract 5 | Oui |
+| OCR (anglais) | Tesseract 5, ou **Claude (vision)** en option pour les polices difficiles | Tesseract : oui. Claude : API |
 | Traduction | **Claude** (par défaut), **DeepL**, ou **Ollama** | Claude/DeepL : API. Ollama : 100 % local |
 | Effacement du texte | OpenCV (repeint du fond uni, sinon inpainting) | Oui |
 | Écriture de la traduction | SkiaSharp, taille de police ajustée à la bulle | Oui |
@@ -112,6 +112,21 @@ dotnet test
 Sous Linux, Tesseract cherche `x64/libtesseract50.so`, `x64/libleptonica-1.82.0.so` et `libdl.so`
 à côté de l'exécutable : installer `libtesseract-dev` puis créer ces liens symboliques vers les
 bibliothèques système.
+
+## Comment le texte est remplacé
+
+Pour chaque bulle, `BubbleShape` analyse l'image d'origine : l'intérieur clair de la bulle (sans le
+contour ni le dessin autour), les lettres seules (les morceaux de contour sont écartés) et la largeur
+disponible ligne par ligne. Ensuite :
+
+- l'OCR ne voit que les lettres (plus de « / », « \ » ou « ~ » venant du contour), et les mots peu
+  fiables sont écartés ;
+- l'effacement ne touche que les lettres ;
+- la traduction est écrite en suivant la forme de la bulle (lignes plus courtes en haut et en bas d'un
+  ovale), avec des lignes équilibrées et une taille plafonnée par celle du texte d'origine.
+
+La page de test `tests/AutoTrad.Core.Tests/Fixtures/webtoon-page.png` (générée par le script à côté)
+reproduit les cas difficiles : bulles qui se chevauchent, marge blanche entre deux cases, nuages blancs.
 
 ## Pistes suivantes
 

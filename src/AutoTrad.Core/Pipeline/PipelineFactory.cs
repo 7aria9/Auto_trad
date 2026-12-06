@@ -12,12 +12,18 @@ public static class PipelineFactory
     public static TranslationPipeline Create(AppSettings s) => new(
         CreateDetector(s),
         CreateOcr(s),
-        CreateTranslator(s),
+        CreateTranslatorOrPlaceholder(s),
         new OpenCvTextEraser(),
         new TextRenderer(WithResolvedFont(s)));
 
     public static IOcrEngine CreateOcr(AppSettings s)
     {
+        if (s.OcrEngine.Equals("claude", StringComparison.OrdinalIgnoreCase))
+            return new ClaudeVisionOcr(
+                SecretStore.Get(SecretStore.AnthropicKey)
+                    ?? throw new InvalidOperationException("La lecture par Claude nécessite la clé Claude : renseignez-la dans Options."),
+                s.ClaudeModel);
+
         var tessdata = s.ResolvedTessdataPath;
         if (!File.Exists(Path.Combine(tessdata, s.OcrLanguage + ".traineddata")))
             throw new FileNotFoundException(
@@ -36,6 +42,15 @@ public static class PipelineFactory
         var style = s.Clone().TextStyle;
         style.FontPath = s.ResolvedFontPath;
         return style;
+    }
+
+    /// <summary>
+    /// Sans clé, on peut quand même analyser, relire et exporter : l'erreur n'apparaît qu'au moment de traduire.
+    /// </summary>
+    public static ITranslator CreateTranslatorOrPlaceholder(AppSettings s)
+    {
+        try { return CreateTranslator(s); }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return new UnavailableTranslator(ex.Message); }
     }
 
     public static ITranslator CreateTranslator(AppSettings s) => s.Translator.ToLowerInvariant() switch
