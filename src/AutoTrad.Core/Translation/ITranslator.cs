@@ -10,6 +10,19 @@ public sealed class TranslationOptions
     public Dictionary<string, string> Glossary { get; set; } = new();
     /// <summary>Contexte libre (titre de la série, ton, tutoiement/vouvoiement…) passé aux moteurs LLM.</summary>
     public string? Context { get; set; }
+
+    /// <summary>Lit un glossaire saisi à la main : une entrée par ligne, « terme = traduction ».</summary>
+    public static Dictionary<string, string> ParseGlossary(string text)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in text.Split('\n'))
+        {
+            var parts = line.Split('=', 2);
+            if (parts.Length == 2 && parts[0].Trim().Length > 0 && parts[1].Trim().Length > 0)
+                result[parts[0].Trim()] = parts[1].Trim();
+        }
+        return result;
+    }
 }
 
 public interface ITranslator
