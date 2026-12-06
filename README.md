@@ -31,7 +31,17 @@ src/AutoTrad.Cli     Ligne de commande pour le traitement par lot
 tests/               Tests xUnit sur des pages synthétiques
 ```
 
-## Installation
+## Télécharger l'exe (Windows)
+
+À chaque merge sur `main`, GitHub compile automatiquement l'appli : ouvrez la page
+**Releases** du dépôt, téléchargez `AutoTrad-win-x64.zip`, décompressez-le et lancez `AutoTrad.exe`.
+Rien d'autre à installer (.NET, OCR anglais et bibliothèques Visual C++ sont inclus).
+
+Au premier lancement, ouvrez **Options › Paramètres et clés d'API** pour saisir votre clé Claude
+(ou DeepL). Les réglages sont enregistrés dans `%APPDATA%\AutoTrad` et conservés d'une version à
+l'autre ; les clés y sont chiffrées pour votre compte Windows (DPAPI).
+
+## Installation depuis les sources
 
 1. Installer le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0).
 2. Télécharger les données d'OCR anglais : `./tools/telecharger-modeles.ps1`
@@ -39,8 +49,8 @@ tests/               Tests xUnit sur des pages synthétiques
 3. *(Optionnel)* Placer un modèle YOLO de détection de bulles exporté en ONNX dans `models/bubbles.onnx`
    (`yolo export model=bulles.pt format=onnx`). Sans modèle, la détection par contours est utilisée :
    elle marche bien sur les bulles blanches, moins sur les bulles colorées ou les textes hors bulle.
-4. Choisir le moteur de traduction et fournir sa clé **dans une variable d'environnement**
-   (jamais dans un fichier du dépôt) :
+4. Choisir le moteur de traduction et saisir sa clé dans **Options** (ou, à défaut, dans une
+   variable d'environnement — jamais dans un fichier du dépôt) :
    - Claude : `ANTHROPIC_API_KEY` (clé sur https://console.anthropic.com).
    - DeepL : `DEEPL_API_KEY` (offre gratuite : 500 000 caractères/mois).
    - Ollama : installer https://ollama.com puis `ollama pull qwen2.5:14b`. Aucune clé.
@@ -60,8 +70,11 @@ dotnet run --project src/AutoTrad.App
    toute la page pour garder le contexte du dialogue).
 3. Relire à droite : corriger l'OCR ou la traduction, cocher **Validée** (ou **Ignorer** pour un faux positif).
    Cliquer sur un cadre dans l'image sélectionne la bulle. Cadre rouge = à valider, vert = validée.
-4. **Aperçu** pour voir le rendu final, **Enregistrer le projet** pour reprendre plus tard.
-5. **Exporter** : seules les bulles validées sont remplacées.
+4. **Aperçu** (F6) pour voir le rendu final, **Enregistrer le projet** (Ctrl+S) pour reprendre plus tard.
+5. **Exporter** (Ctrl+E) : seules les bulles validées sont remplacées.
+
+Raccourcis : Ctrl+O images, Ctrl+Maj+O dossier, F5 analyser et traduire, Ctrl+Entrée tout valider,
+Ctrl+plus / Ctrl+moins zoom, Ctrl+virgule Options.
 
 ![Appli](docs/appli.png)
 
@@ -76,7 +89,12 @@ autotrad run chapitre12/ -o ch12-fr/           # tout d'un coup, sans relecture
 
 Options : `--translator claude|deepl|ollama|manual`, `--target FR`, `--settings autre.json`.
 
-## Réglages (`autotrad.settings.json`)
+## Réglages
+
+Tout se règle dans **Options** de l'appli. Ils sont enregistrés dans
+`%APPDATA%\AutoTrad\autotrad.settings.json` (les clés à part, chiffrées, dans `secrets.dat`).
+Le fichier `autotrad.settings.json` livré à côté de l'exe ne sert que de valeurs par défaut.
+La ligne de commande lit les mêmes réglages.
 
 - `Translator`, `ClaudeModel` (défaut `claude-opus-5-5`), `ClaudeEffort`, `OllamaModel`…
 - `Translation.Glossary` : noms de personnages, techniques, guildes… toujours traduits pareil.

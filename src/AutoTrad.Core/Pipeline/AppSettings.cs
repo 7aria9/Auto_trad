@@ -1,16 +1,25 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AutoTrad.Core.Rendering;
 using AutoTrad.Core.Translation;
 
 namespace AutoTrad.Core.Pipeline;
 
 /// <summary>
-/// Réglages lus dans <c>autotrad.settings.json</c> (à côté de l'exécutable ou dans le dossier courant).
-/// Les clés d'API ne sont jamais stockées ici : variables d'environnement ANTHROPIC_API_KEY / DEEPL_API_KEY.
+/// Réglages de l'application.
+/// Ordre de chargement : fichier passé explicitement, sinon réglages de l'utilisateur
+/// (%APPDATA%\AutoTrad\autotrad.settings.json, enregistrés par l'appli), sinon réglages par défaut
+/// livrés à côté de l'exécutable. Les clés d'API ne sont jamais écrites ici : voir <see cref="SecretStore"/>.
 /// </summary>
 public sealed class AppSettings
 {
     public const string FileName = "autotrad.settings.json";
+
+    /// <summary>Dossier des réglages de l'utilisateur (survit aux mises à jour de l'exe).</summary>
+    public static string UserDirectory { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AutoTrad");
+
+    public static string UserSettingsPath => Path.Combine(UserDirectory, FileName);
 
     /// <summary>claude | deepl | ollama | manual</summary>
     public string Translator { get; set; } = "claude";
@@ -19,6 +28,7 @@ public sealed class AppSettings
     public string OllamaModel { get; set; } = "qwen2.5:14b";
     public string OllamaEndpoint { get; set; } = "http://localhost:11434";
 
+    /// <summary>Chemins absolus, ou relatifs au dossier de l'exécutable.</summary>
     public string TessdataPath { get; set; } = "models/tessdata";
     public string OcrLanguage { get; set; } = "eng";
     /// <summary>Modèle YOLO ONNX de détection de bulles (optionnel : sinon détection par contours).</summary>
@@ -28,24 +38,57 @@ public sealed class AppSettings
     public TranslationOptions Translation { get; set; } = new();
     public TextStyle TextStyle { get; set; } = new();
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+    /// <summary>Dernier dossier ouvert, pour reprendre au même endroit.</summary>
+    public string? LastFolder { get; set; }
+
+    /// <summary>Dossier servant de base aux chemins relatifs (celui de l'exécutable par défaut).</summary>
+    [JsonIgnore] public string BaseDirectory { get; set; } = AppContext.BaseDirectory;
+
+    public string Resolve(string path) => Path.GetFullPath(path, BaseDirectory);
+    [JsonIgnore] public string ResolvedTessdataPath => Resolve(TessdataPath);
+    [JsonIgnore] public string? ResolvedBubbleModelPath => string.IsNullOrWhiteSpace(BubbleModelPath) ? null : Resolve(BubbleModelPath);
+    [JsonIgnore] public string? ResolvedFontPath => string.IsNullOrWhiteSpace(TextStyle.FontPath) ? null : Resolve(TextStyle.FontPath);
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     public static AppSettings Load(string? path = null)
     {
-        path ??= new[] { Path.Combine(Environment.CurrentDirectory, FileName), Path.Combine(AppContext.BaseDirectory, FileName) }
-            .FirstOrDefault(File.Exists);
-        var settings = path is not null && File.Exists(path)
-            ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), JsonOptions) ?? new()
-            : new AppSettings();
-        // Chemins relatifs au fichier de réglages, ou à l'exécutable.
-        var baseDir = path is not null ? Path.GetDirectoryName(Path.GetFullPath(path))! : AppContext.BaseDirectory;
-        settings.TessdataPath = Path.GetFullPath(settings.TessdataPath, baseDir);
-        if (!string.IsNullOrWhiteSpace(settings.BubbleModelPath))
-            settings.BubbleModelPath = Path.GetFullPath(settings.BubbleModelPath, baseDir);
-        if (settings.TextStyle.FontPath is { Length: > 0 } font)
-            settings.TextStyle.FontPath = Path.GetFullPath(font, baseDir);
+        path ??= new[]
+        {
+            UserSettingsPath,
+            Path.Combine(Environment.CurrentDirectory, FileName),
+            Path.Combine(AppContext.BaseDirectory, FileName),
+        }.FirstOrDefault(File.Exists);
+
+        AppSettings? settings = null;
+        if (path is not null && File.Exists(path))
+        {
+            try { settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), JsonOptions); }
+            catch (JsonException) { /* fichier abîmé : on repart des valeurs par défaut */ }
+        }
+        settings ??= new AppSettings();
+        settings.Translation ??= new();
+        settings.TextStyle ??= new();
         return settings;
     }
 
-    public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
+    /// <summary>Enregistre dans les réglages de l'utilisateur (ou au chemin indiqué).</summary>
+    public void Save(string? path = null)
+    {
+        path ??= UserSettingsPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
+    }
+
+    public AppSettings Clone()
+    {
+        var copy = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
+        copy.BaseDirectory = BaseDirectory;
+        return copy;
+    }
 }

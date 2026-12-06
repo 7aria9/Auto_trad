@@ -11,20 +11,42 @@ public static class PipelineFactory
 {
     public static TranslationPipeline Create(AppSettings s) => new(
         CreateDetector(s),
-        new TesseractOcrEngine(s.TessdataPath, s.OcrLanguage),
+        CreateOcr(s),
         CreateTranslator(s),
         new OpenCvTextEraser(),
-        new TextRenderer(s.TextStyle));
+        new TextRenderer(WithResolvedFont(s)));
+
+    public static IOcrEngine CreateOcr(AppSettings s)
+    {
+        var tessdata = s.ResolvedTessdataPath;
+        if (!File.Exists(Path.Combine(tessdata, s.OcrLanguage + ".traineddata")))
+            throw new FileNotFoundException(
+                $"Données d'OCR introuvables : {Path.Combine(tessdata, s.OcrLanguage + ".traineddata")}. " +
+                "Vérifiez le dossier « tessdata » dans Options.");
+        return new TesseractOcrEngine(tessdata, s.OcrLanguage);
+    }
 
     public static IBubbleDetector CreateDetector(AppSettings s) =>
-        !string.IsNullOrWhiteSpace(s.BubbleModelPath) && File.Exists(s.BubbleModelPath)
-            ? new YoloBubbleDetector(s.BubbleModelPath) { ConfidenceThreshold = s.DetectionConfidence }
+        s.ResolvedBubbleModelPath is { } model && File.Exists(model)
+            ? new YoloBubbleDetector(model) { ConfidenceThreshold = s.DetectionConfidence }
             : new ContourBubbleDetector();
+
+    private static TextStyle WithResolvedFont(AppSettings s)
+    {
+        var style = s.Clone().TextStyle;
+        style.FontPath = s.ResolvedFontPath;
+        return style;
+    }
 
     public static ITranslator CreateTranslator(AppSettings s) => s.Translator.ToLowerInvariant() switch
     {
-        "claude" => new ClaudeTranslator(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"), s.ClaudeModel, s.ClaudeEffort),
-        "deepl" => new DeepLTranslator(Environment.GetEnvironmentVariable("DEEPL_API_KEY") ?? ""),
+        "claude" => new ClaudeTranslator(
+            SecretStore.Get(SecretStore.AnthropicKey)
+                ?? throw new InvalidOperationException("Clé d'API Claude manquante : renseignez-la dans Options."),
+            s.ClaudeModel, s.ClaudeEffort),
+        "deepl" => new DeepLTranslator(
+            SecretStore.Get(SecretStore.DeepLKey)
+                ?? throw new InvalidOperationException("Clé d'API DeepL manquante : renseignez-la dans Options.")),
         "ollama" => new OllamaTranslator(s.OllamaModel, s.OllamaEndpoint),
         "manual" or "none" => new ManualTranslator(),
         _ => throw new ArgumentException($"Moteur de traduction inconnu : {s.Translator} (claude, deepl, ollama, manual)"),

@@ -1,0 +1,159 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AutoTrad.App.ViewModels"
+        x:Class="AutoTrad.App.Views.OptionsWindow"
+        x:DataType="vm:OptionsViewModel"
+        Title="Options"
+        Width="680" Height="620" MinWidth="560" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True" ShowInTaskbar="False">
+
+  <Window.Styles>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="16" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Opacity" Value="0.65" />
+      <Setter Property="Margin" Value="0,2,0,0" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,8,0,4" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="Annuler" Click="OnCancel" IsCancel="True" MinWidth="100" />
+      <Button Content="Enregistrer" Click="OnSave" IsDefault="True" Classes="accent" MinWidth="100" />
+    </StackPanel>
+
+    <TabControl>
+      <!-- Traduction -->
+      <TabItem Header="Traduction">
+        <ScrollViewer>
+          <StackPanel Spacing="10" Margin="0,8,8,8">
+            <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="label" Text="Moteur de traduction" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Translators}" SelectedItem="{Binding Translator}" MinWidth="160" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint"
+                         Text="claude : meilleure qualité · deepl : rapide, 500 000 caractères gratuits par mois · ollama : 100 % local · manual : vous traduisez vous-même" />
+            </Grid>
+            <Grid ColumnDefinitions="170,80,30,80">
+              <TextBlock Classes="label" Text="Langues (source → cible)" />
+              <TextBox Grid.Column="1" Text="{Binding SourceLanguage}" />
+              <TextBlock Grid.Column="2" Text="→" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <TextBox Grid.Column="3" Text="{Binding TargetLanguage}" />
+            </Grid>
+
+            <TextBlock Classes="section" Text="Clés d'API" />
+            <TextBlock Classes="hint" Text="Enregistrées chiffrées pour votre compte Windows (%APPDATA%\AutoTrad). Elles ne quittent votre PC que pour appeler le service choisi." />
+            <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="label" Text="Clé Claude (Anthropic)" />
+              <TextBox Grid.Column="1" Text="{Binding ClaudeKey}" PasswordChar="•" RevealPassword="{Binding ShowKeys}" Watermark="sk-ant-..." />
+              <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{Binding ClaudeKeyHint}" />
+            </Grid>
+            <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="label" Text="Clé DeepL" />
+              <TextBox Grid.Column="1" Text="{Binding DeepLKey}" PasswordChar="•" RevealPassword="{Binding ShowKeys}" Watermark="xxxxxxxx-xxxx-...:fx" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{Binding DeepLKeyHint}" />
+            </Grid>
+            <CheckBox Content="Afficher les clés" IsChecked="{Binding ShowKeys}" Margin="170,0,0,0" />
+
+            <TextBlock Classes="section" Text="Claude" />
+            <Grid ColumnDefinitions="170,*,Auto,120" >
+              <TextBlock Classes="label" Text="Modèle" />
+              <TextBox Grid.Column="1" Text="{Binding ClaudeModel}" />
+              <TextBlock Grid.Column="2" Classes="label" Text="Réflexion" Margin="12,0,8,0" />
+              <ComboBox Grid.Column="3" ItemsSource="{Binding Efforts}" SelectedItem="{Binding ClaudeEffort}" HorizontalAlignment="Stretch" />
+            </Grid>
+
+            <TextBlock Classes="section" Text="Ollama (local)" />
+            <Grid ColumnDefinitions="170,*,Auto,160">
+              <TextBlock Classes="label" Text="Adresse" />
+              <TextBox Grid.Column="1" Text="{Binding OllamaEndpoint}" />
+              <TextBlock Grid.Column="2" Classes="label" Text="Modèle" Margin="12,0,8,0" />
+              <TextBox Grid.Column="3" Text="{Binding OllamaModel}" />
+            </Grid>
+
+            <TextBlock Classes="section" Text="Cohérence de la série" />
+            <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="label" Text="Contexte" VerticalAlignment="Top" Margin="0,6,12,0" />
+              <TextBox Grid.Column="1" Text="{Binding Context}" AcceptsReturn="True" TextWrapping="Wrap" Height="60"
+                       Watermark="Ex. : manhwa d'action, les héros se tutoient, ton familier." />
+            </Grid>
+            <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="label" Text="Glossaire" VerticalAlignment="Top" Margin="0,6,12,0" />
+              <TextBox Grid.Column="1" Text="{Binding GlossaryText}" AcceptsReturn="True" TextWrapping="NoWrap" Height="110"
+                       Watermark="Hunter = Chasseur&#10;Gate = Portail" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="Une entrée par ligne : terme = traduction. Toujours respecté par la traduction." />
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- OCR et détection -->
+      <TabItem Header="OCR et détection">
+        <StackPanel Spacing="10" Margin="0,8,8,8">
+          <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto">
+            <TextBlock Classes="label" Text="Dossier tessdata" />
+            <TextBox Grid.Column="1" Text="{Binding TessdataPath}" />
+            <Button Grid.Column="2" Content="Parcourir…" Click="OnBrowseTessdata" Margin="8,0,0,0" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{Binding TessdataStatus}" />
+          </Grid>
+          <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto">
+            <TextBlock Classes="label" Text="Modèle de bulles (.onnx)" />
+            <TextBox Grid.Column="1" Text="{Binding BubbleModelPath}" Watermark="Optionnel" />
+            <Button Grid.Column="2" Content="Parcourir…" Click="OnBrowseModel" Margin="8,0,0,0" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{Binding ModelStatus}" />
+          </Grid>
+          <Grid ColumnDefinitions="170,*,50">
+            <TextBlock Classes="label" Text="Confiance minimale" />
+            <Slider Grid.Column="1" Minimum="0.1" Maximum="0.9" Value="{Binding DetectionConfidence}" />
+            <TextBlock Grid.Column="2" Text="{Binding DetectionConfidence, StringFormat='{}{0:0.00}'}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+          </Grid>
+          <TextBlock Classes="hint" Text="Chemins relatifs : par rapport au dossier du programme." />
+        </StackPanel>
+      </TabItem>
+
+      <!-- Texte -->
+      <TabItem Header="Texte">
+        <StackPanel Spacing="10" Margin="0,8,8,8">
+          <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto">
+            <TextBlock Classes="label" Text="Fichier de police" />
+            <TextBox Grid.Column="1" Text="{Binding FontPath}" Watermark="Optionnel : .ttf / .otf de BD" />
+            <Button Grid.Column="2" Content="Parcourir…" Click="OnBrowseFont" Margin="8,0,0,0" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="Sinon la police installée ci-dessous est utilisée." />
+          </Grid>
+          <Grid ColumnDefinitions="170,*">
+            <TextBlock Classes="label" Text="Police installée" />
+            <TextBox Grid.Column="1" Text="{Binding FontFamily}" />
+          </Grid>
+          <CheckBox Content="Écrire en MAJUSCULES (style BD)" IsChecked="{Binding UpperCase}" Margin="170,0,0,0" />
+          <Grid ColumnDefinitions="170,*,50">
+            <TextBlock Classes="label" Text="Taille minimale" />
+            <Slider Grid.Column="1" Minimum="6" Maximum="30" Value="{Binding MinFontSize}" />
+            <TextBlock Grid.Column="2" Text="{Binding MinFontSize, StringFormat='{}{0:0}'}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+          </Grid>
+          <Grid ColumnDefinitions="170,*,50">
+            <TextBlock Classes="label" Text="Taille maximale" />
+            <Slider Grid.Column="1" Minimum="14" Maximum="80" Value="{Binding MaxFontSize}" />
+            <TextBlock Grid.Column="2" Text="{Binding MaxFontSize, StringFormat='{}{0:0}'}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+          </Grid>
+          <Grid ColumnDefinitions="170,*,50">
+            <TextBlock Classes="label" Text="Contour blanc" />
+            <Slider Grid.Column="1" Minimum="0" Maximum="8" Value="{Binding StrokeWidth}" />
+            <TextBlock Grid.Column="2" Text="{Binding StrokeWidth, StringFormat='{}{0:0}'}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+          </Grid>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

@@ -4,139 +4,254 @@
         x:Class="AutoTrad.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="AutoTrad — traduction de manhwa"
-        Width="1400" Height="900">
+        Width="1400" Height="900" MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenImagesCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+O" Command="{Binding OpenFolderCommand}" />
+    <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveProjectCommand}" />
+    <KeyBinding Gesture="Ctrl+E" Command="{Binding ExportCommand}" />
+    <KeyBinding Gesture="F5" Command="{Binding AnalyzeAllCommand}" />
+    <KeyBinding Gesture="F6" Command="{Binding TogglePreviewCommand}" />
+    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding ValidatePageCommand}" />
+    <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Gesture="Ctrl+D0" Command="{Binding ZoomResetCommand}" />
+    <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenOptionsCommand}" />
+  </Window.KeyBindings>
 
   <Window.Styles>
+    <!-- Cadres des bulles sur l'image -->
     <Style Selector="Border.bubble">
       <Setter Property="BorderBrush" Value="#E53935" />
       <Setter Property="BorderThickness" Value="3" />
+      <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Background" Value="#10E53935" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Border.bubble.validated">
-      <Setter Property="BorderBrush" Value="#43A047" />
-      <Setter Property="Background" Value="#1043A047" />
+      <Setter Property="BorderBrush" Value="#2E7D32" />
+      <Setter Property="Background" Value="#102E7D32" />
     </Style>
     <Style Selector="Border.bubble.skip">
       <Setter Property="BorderBrush" Value="#9E9E9E" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Border.bubble.selected">
-      <Setter Property="BorderThickness" Value="6" />
+      <Setter Property="BorderThickness" Value="5" />
       <Setter Property="BorderBrush" Value="#1E88E5" />
+    </Style>
+    <Style Selector="Border.bubble TextBlock.badge">
+      <Setter Property="Background" Value="#E53935" />
+    </Style>
+    <Style Selector="Border.bubble.validated TextBlock.badge">
+      <Setter Property="Background" Value="#2E7D32" />
+    </Style>
+
+    <!-- Barre d'outils -->
+    <Style Selector="Border.toolbar Button, Border.toolbar ToggleButton">
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Border.toolbar Button.accent">
+      <Setter Property="Background" Value="{DynamicResource AccentButtonBackground}" />
+    </Style>
+    <Style Selector="Rectangle.sep">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Margin" Value="8,6" />
+      <Setter Property="Fill" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+    </Style>
+
+    <!-- En-têtes de panneau -->
+    <Style Selector="TextBlock.panelHeader">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Opacity" Value="0.75" />
+      <Setter Property="Margin" Value="12,10,12,6" />
+    </Style>
+
+    <!-- Fiches de relecture -->
+    <Style Selector="ListBox.cards ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="8,4" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
     </Style>
   </Window.Styles>
 
   <DockPanel>
+    <!-- Menus -->
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="_Fichier">
+        <MenuItem Header="Ouvrir des _images…" Command="{Binding OpenImagesCommand}" InputGesture="Ctrl+O" />
+        <MenuItem Header="Ouvrir un _dossier…" Command="{Binding OpenFolderCommand}" InputGesture="Ctrl+Shift+O" />
+        <Separator />
+        <MenuItem Header="Ouvrir un _projet…" Command="{Binding OpenProjectCommand}" />
+        <MenuItem Header="_Enregistrer le projet" Command="{Binding SaveProjectCommand}" InputGesture="Ctrl+S" />
+        <Separator />
+        <MenuItem Header="E_xporter les pages traduites…" Command="{Binding ExportCommand}" InputGesture="Ctrl+E" />
+        <Separator />
+        <MenuItem Header="_Quitter" Command="{Binding QuitCommand}" />
+      </MenuItem>
+      <MenuItem Header="_Traduction">
+        <MenuItem Header="_Analyser et traduire" Command="{Binding AnalyzeAllCommand}" InputGesture="F5" />
+        <MenuItem Header="_Réanalyser la page" Command="{Binding ReanalyzePageCommand}" />
+        <MenuItem Header="Re_traduire la page" Command="{Binding RetranslatePageCommand}" />
+        <Separator />
+        <MenuItem Header="_Valider toute la page" Command="{Binding ValidatePageCommand}" InputGesture="Ctrl+Enter" />
+      </MenuItem>
+      <MenuItem Header="_Affichage">
+        <MenuItem Header="_Aperçu du résultat" Command="{Binding TogglePreviewCommand}" InputGesture="F6"
+                  ToggleType="CheckBox" IsChecked="{Binding ShowPreview, Mode=OneWay}" />
+        <Separator />
+        <MenuItem Header="Zoom _avant" Command="{Binding ZoomInCommand}" InputGesture="Ctrl+OemPlus" />
+        <MenuItem Header="Zoom a_rrière" Command="{Binding ZoomOutCommand}" InputGesture="Ctrl+OemMinus" />
+        <MenuItem Header="Taille _réelle" Command="{Binding ZoomResetCommand}" InputGesture="Ctrl+D0" />
+      </MenuItem>
+      <MenuItem Header="_Options">
+        <MenuItem Header="_Paramètres et clés d'API…" Command="{Binding OpenOptionsCommand}" InputGesture="Ctrl+OemComma" />
+      </MenuItem>
+    </Menu>
+
     <!-- Barre d'outils -->
-    <WrapPanel DockPanel.Dock="Top" Margin="8" Orientation="Horizontal">
-      <WrapPanel.Styles>
-        <Style Selector="Button">
-          <Setter Property="Margin" Value="0,0,6,6" />
-        </Style>
-      </WrapPanel.Styles>
-      <Button Content="Ouvrir des images" Command="{Binding OpenImagesCommand}" />
-      <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" />
-      <Button Content="Ouvrir un projet" Command="{Binding OpenProjectCommand}" />
-      <Button Content="Enregistrer le projet" Command="{Binding SaveProjectCommand}" />
-      <Separator Width="16" />
-      <TextBlock Text="Traduction :" VerticalAlignment="Center" Margin="0,0,6,6" />
-      <ComboBox ItemsSource="{Binding Translators}" SelectedItem="{Binding Translator}" Width="110" Margin="0,0,6,6" />
-      <TextBlock Text="Vers :" VerticalAlignment="Center" Margin="0,0,6,6" />
-      <TextBox Text="{Binding TargetLanguage}" Width="50" Margin="0,0,6,6" />
-      <Button Content="Analyser et traduire" Command="{Binding AnalyzeAllCommand}" IsEnabled="{Binding IsIdle}" Classes="accent" />
-      <Button Content="Réanalyser la page" Command="{Binding ReanalyzePageCommand}" IsEnabled="{Binding IsIdle}" />
-      <Button Content="Retraduire la page" Command="{Binding RetranslatePageCommand}" IsEnabled="{Binding IsIdle}" />
-      <Separator Width="16" />
-      <Button Content="Tout valider (page)" Command="{Binding ValidatePageCommand}" />
-      <ToggleButton Content="Aperçu" IsChecked="{Binding ShowPreview}" Margin="0,0,6,6" />
-      <Button Content="Rafraîchir l'aperçu" Command="{Binding RefreshPreviewCommand}" />
-      <Button Content="Exporter" Command="{Binding ExportCommand}" IsEnabled="{Binding IsIdle}" Classes="accent" />
-    </WrapPanel>
+    <Border DockPanel.Dock="Top" Classes="toolbar" BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" Padding="6,4">
+      <StackPanel Orientation="Horizontal" Spacing="2">
+        <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" ToolTip.Tip="Ctrl+Maj+O" />
+        <Button Content="Ouvrir des images" Command="{Binding OpenImagesCommand}" ToolTip.Tip="Ctrl+O" />
+        <Rectangle Classes="sep" />
+        <Button Content="▶ Analyser et traduire" Command="{Binding AnalyzeAllCommand}" IsEnabled="{Binding IsIdle}"
+                Classes="accent" ToolTip.Tip="Détecte les bulles, lit le texte et le traduit (F5)" />
+        <ComboBox ItemsSource="{Binding Translators}" SelectedItem="{Binding Translator}" Width="110"
+                  VerticalAlignment="Center" Margin="6,0" ToolTip.Tip="Moteur de traduction" />
+        <TextBlock Text="→" VerticalAlignment="Center" Opacity="0.6" />
+        <TextBox Text="{Binding TargetLanguage}" Width="48" VerticalAlignment="Center" Margin="6,0"
+                 ToolTip.Tip="Langue cible (FR, ES, DE…)" />
+        <Rectangle Classes="sep" />
+        <Button Content="✓ Tout valider" Command="{Binding ValidatePageCommand}" ToolTip.Tip="Ctrl+Entrée" />
+        <ToggleButton Content="Aperçu" IsChecked="{Binding ShowPreview}" ToolTip.Tip="F6" />
+        <Button Content="Exporter" Command="{Binding ExportCommand}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="Ctrl+E" />
+        <Rectangle Classes="sep" />
+        <Button Content="⚙ Options" Command="{Binding OpenOptionsCommand}" />
+      </StackPanel>
+    </Border>
 
     <!-- Barre d'état -->
-    <Border DockPanel.Dock="Bottom" Background="#20808080" Padding="8,4">
+    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+            Padding="10,4">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-          <TextBlock Text="Zoom" VerticalAlignment="Center" />
-          <Slider Minimum="0.2" Maximum="2" Value="{Binding Zoom}" Width="160" />
+          <Button Content="−" Command="{Binding ZoomOutCommand}" Padding="8,0" />
+          <Slider Minimum="0.1" Maximum="3" Value="{Binding Zoom}" Width="140" VerticalAlignment="Center" />
+          <Button Content="+" Command="{Binding ZoomInCommand}" Padding="8,0" />
+          <TextBlock Text="{Binding Zoom, StringFormat='{}{0:P0}'}" Width="48" VerticalAlignment="Center" TextAlignment="Right" />
         </StackPanel>
-        <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="100" Margin="0,0,8,0" />
+        <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="90" Margin="0,0,10,0" />
         <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </Border>
 
-    <Grid ColumnDefinitions="220,4,*,4,420">
+    <Grid ColumnDefinitions="230,Auto,*,Auto,430">
       <!-- Pages -->
-      <ListBox Grid.Column="0" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:PageViewModel">
-            <StackPanel>
-              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding Status}" FontSize="12" Opacity="0.7" />
-            </StackPanel>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <GridSplitter Grid.Column="1" />
+      <DockPanel Grid.Column="0">
+        <TextBlock DockPanel.Dock="Top" Classes="panelHeader" Text="PAGES" />
+        <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PageViewModel">
+              <StackPanel Margin="2,2">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Status}" FontSize="12" Opacity="0.65" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+      <GridSplitter Grid.Column="1" Width="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
 
       <!-- Image + cadres des bulles -->
-      <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#30808080">
-        <LayoutTransformControl HorizontalAlignment="Center">
-          <LayoutTransformControl.LayoutTransform>
-            <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
-          </LayoutTransformControl.LayoutTransform>
-          <Panel>
-            <Image Source="{Binding DisplayedImage}" Stretch="None" />
-            <ItemsControl ItemsSource="{Binding SelectedPage.Bubbles}" IsVisible="{Binding !ShowPreview}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <Canvas />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.Styles>
-                <Style Selector="ContentPresenter" x:DataType="vm:BubbleViewModel">
-                  <Setter Property="Canvas.Left" Value="{Binding X}" />
-                  <Setter Property="Canvas.Top" Value="{Binding Y}" />
-                </Style>
-              </ItemsControl.Styles>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:BubbleViewModel">
-                  <Border Classes="bubble"
-                          Classes.validated="{Binding Validated}"
-                          Classes.skip="{Binding Skip}"
-                          Classes.selected="{Binding IsSelected}"
-                          Width="{Binding Width}" Height="{Binding Height}"
-                          PointerPressed="OnBubblePressed">
-                    <TextBlock Text="{Binding Index}" Background="#E53935" Foreground="White" FontWeight="Bold"
-                               Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </Panel>
-        </LayoutTransformControl>
-      </ScrollViewer>
-      <GridSplitter Grid.Column="3" />
+      <Panel Grid.Column="2" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+          <LayoutTransformControl HorizontalAlignment="Center" Margin="12">
+            <LayoutTransformControl.LayoutTransform>
+              <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
+            </LayoutTransformControl.LayoutTransform>
+            <Panel>
+              <Image Source="{Binding DisplayedImage}" Stretch="None" />
+              <ItemsControl ItemsSource="{Binding SelectedPage.Bubbles}" IsVisible="{Binding !ShowPreview}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <Canvas />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.Styles>
+                  <Style Selector="ContentPresenter" x:DataType="vm:BubbleViewModel">
+                    <Setter Property="Canvas.Left" Value="{Binding X}" />
+                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                  </Style>
+                </ItemsControl.Styles>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:BubbleViewModel">
+                    <Border Classes="bubble"
+                            Classes.validated="{Binding Validated}"
+                            Classes.skip="{Binding Skip}"
+                            Classes.selected="{Binding IsSelected}"
+                            Width="{Binding Width}" Height="{Binding Height}"
+                            PointerPressed="OnBubblePressed">
+                      <TextBlock Classes="badge" Text="{Binding Index}" Foreground="White" FontWeight="Bold"
+                                 Padding="7,2" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Panel>
+          </LayoutTransformControl>
+        </ScrollViewer>
+
+        <!-- État vide -->
+        <StackPanel IsVisible="{Binding !HasPages}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="440">
+          <TextBlock Text="Bienvenue dans AutoTrad" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.75"
+                     Text="Ouvrez le dossier d'un chapitre (ou quelques images), puis lancez « Analyser et traduire ». Vous relisez et validez chaque bulle avant l'export." />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+            <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" Classes="accent" />
+            <Button Content="Ouvrir des images" Command="{Binding OpenImagesCommand}" />
+            <Button Content="Options" Command="{Binding OpenOptionsCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Panel>
+      <GridSplitter Grid.Column="3" Width="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
 
       <!-- Relecture des bulles -->
-      <ListBox Grid.Column="4" x:Name="BubbleList" ItemsSource="{Binding SelectedPage.Bubbles}" SelectedItem="{Binding SelectedBubble}">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:BubbleViewModel">
-            <StackPanel Spacing="4" Margin="0,4">
-              <DockPanel>
-                <TextBlock DockPanel.Dock="Left" Text="{Binding Index, StringFormat='Bulle {0}'}" FontWeight="Bold" VerticalAlignment="Center" />
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                  <CheckBox Content="Ignorer" IsChecked="{Binding Skip}" />
-                  <CheckBox Content="Validée" IsChecked="{Binding Validated}" />
+      <DockPanel Grid.Column="4">
+        <TextBlock DockPanel.Dock="Top" Classes="panelHeader" Text="RELECTURE" />
+        <ListBox x:Name="BubbleList" Classes="cards" Background="Transparent"
+                 ItemsSource="{Binding SelectedPage.Bubbles}" SelectedItem="{Binding SelectedBubble}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:BubbleViewModel">
+              <Border Classes="card">
+                <StackPanel Spacing="6">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Index, StringFormat='Bulle {0}'}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                      <CheckBox Content="Ignorer" IsChecked="{Binding Skip}" />
+                      <CheckBox Content="Validée" IsChecked="{Binding Validated}" />
+                    </StackPanel>
+                  </DockPanel>
+                  <TextBox Text="{Binding SourceText}" TextWrapping="Wrap" Watermark="Texte d'origine (OCR)" FontSize="12" Opacity="0.8" />
+                  <TextBox Text="{Binding TranslatedText}" TextWrapping="Wrap" Watermark="Traduction" />
                 </StackPanel>
-              </DockPanel>
-              <TextBox Text="{Binding SourceText}" TextWrapping="Wrap" AcceptsReturn="False" Watermark="Texte d'origine (OCR)" FontSize="12" Opacity="0.8" />
-              <TextBox Text="{Binding TranslatedText}" TextWrapping="Wrap" AcceptsReturn="False" Watermark="Traduction" />
-            </StackPanel>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
     </Grid>
   </DockPanel>
 </Window>

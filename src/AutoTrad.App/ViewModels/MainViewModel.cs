@@ -12,7 +12,7 @@ namespace AutoTrad.App.ViewModels;
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly Window _window;
-    private readonly AppSettings _settings;
+    private AppSettings _settings;
     private TranslationPipeline? _pipeline;
     private string? _projectPath;
 
@@ -22,7 +22,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings = AppSettings.Load();
         _translator = _settings.Translator;
         _targetLanguage = _settings.Translation.TargetLanguage;
+        StatusText = MissingSetupHint() ?? StatusText;
     }
+
+    public bool HasPages => Pages.Count > 0;
 
     public ObservableCollection<PageViewModel> Pages { get; } = new();
     public string[] Translators { get; } = ["claude", "deepl", "ollama", "manual"];
@@ -44,13 +47,69 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnTranslatorChanged(string value)
     {
         _settings.Translator = value;
+        SaveSettingsQuietly();
         if (_pipeline is not null)
         {
             try { _pipeline.Translator = PipelineFactory.CreateTranslator(_settings); }
             catch (Exception ex) { StatusText = ex.Message; }
         }
+        StatusText = MissingSetupHint() ?? $"Moteur de traduction : {value}.";
     }
-    partial void OnTargetLanguageChanged(string value) => _settings.Translation.TargetLanguage = value;
+    partial void OnTargetLanguageChanged(string value)
+    {
+        _settings.Translation.TargetLanguage = value.Trim().ToUpperInvariant();
+        SaveSettingsQuietly();
+    }
+
+    // ---------- Options ----------
+
+    [RelayCommand]
+    private async Task OpenOptionsAsync()
+    {
+        var updated = await Views.OptionsWindow.ShowAsync(_window, _settings);
+        if (updated is null) return;
+        _settings = updated;
+        _pipeline?.Dispose();
+        _pipeline = null; // recréé avec les nouveaux réglages au prochain usage
+        Translator = _settings.Translator;
+        TargetLanguage = _settings.Translation.TargetLanguage;
+        StatusText = MissingSetupHint() ?? "Options enregistrées.";
+        if (ShowPreview) await RefreshImageAsync();
+    }
+
+    /// <summary>Ce qui manque pour pouvoir traduire, ou null si tout est prêt.</summary>
+    private string? MissingSetupHint()
+    {
+        if (!File.Exists(Path.Combine(_settings.ResolvedTessdataPath, _settings.OcrLanguage + ".traineddata")))
+            return "Données d'OCR introuvables : indiquez le dossier tessdata dans Options › Paramètres.";
+        return _settings.Translator switch
+        {
+            "claude" when SecretStore.Get(SecretStore.AnthropicKey) is null => "Ajoutez votre clé Claude dans Options › Paramètres pour traduire.",
+            "deepl" when SecretStore.Get(SecretStore.DeepLKey) is null => "Ajoutez votre clé DeepL dans Options › Paramètres pour traduire.",
+            _ => null,
+        };
+    }
+
+    private void SaveSettingsQuietly()
+    {
+        try { _settings.Save(); }
+        catch (Exception ex) { StatusText = "Réglages non enregistrés : " + ex.Message; }
+    }
+
+    [RelayCommand]
+    private void Quit() => _window.Close();
+
+    [RelayCommand]
+    private void ZoomIn() => Zoom = Math.Min(3, Zoom * 1.25);
+
+    [RelayCommand]
+    private void ZoomOut() => Zoom = Math.Max(0.1, Zoom / 1.25);
+
+    [RelayCommand]
+    private void ZoomReset() => Zoom = 1;
+
+    [RelayCommand]
+    private void TogglePreview() => ShowPreview = !ShowPreview;
     partial void OnSelectedBubbleChanged(BubbleViewModel? oldValue, BubbleViewModel? newValue)
     {
         if (oldValue is not null) oldValue.IsSelected = false;
@@ -73,6 +132,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var files = await _window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Choisir les pages à traduire",
+            SuggestedStartLocation = await StartFolderAsync(),
             AllowMultiple = true,
             FileTypeFilter = [new FilePickerFileType("Images") { Patterns = TranslationPipeline.ImageExtensions.Select(e => "*" + e).ToArray() }],
         });
@@ -82,16 +142,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task OpenFolderAsync()
     {
-        var folders = await _window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choisir le dossier du chapitre" });
+        var folders = await _window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choisir le dossier du chapitre",
+            SuggestedStartLocation = await StartFolderAsync(),
+        });
         AddPages(folders.Select(f => f.TryGetLocalPath()).OfType<string>());
+    }
+
+    private async Task<IStorageFolder?> StartFolderAsync() =>
+        _settings.LastFolder is { } dir && Directory.Exists(dir)
+            ? await _window.StorageProvider.TryGetFolderFromPathAsync(dir)
+            : null;
+
+    private void RememberFolder(string path)
+    {
+        _settings.LastFolder = Directory.Exists(path) ? Path.GetDirectoryName(Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar)) ?? path
+                                                      : Path.GetDirectoryName(Path.GetFullPath(path));
+        SaveSettingsQuietly();
     }
 
     private void AddPages(IEnumerable<string> paths)
     {
         try
         {
-            foreach (var file in TranslationPipeline.ExpandInputs(paths))
+            var list = paths.ToList();
+            if (list.Count > 0) RememberFolder(list[0]);
+            foreach (var file in TranslationPipeline.ExpandInputs(list))
                 Pages.Add(new PageViewModel(new PageDocument { ImagePath = file }));
+            OnPropertyChanged(nameof(HasPages));
             SelectedPage ??= Pages.FirstOrDefault();
             StatusText = $"{Pages.Count} page(s) chargée(s). Cliquez sur « Analyser et traduire ».";
         }
@@ -104,6 +183,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var files = await _window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Ouvrir un projet",
+            SuggestedStartLocation = await StartFolderAsync(),
             FileTypeFilter = [new FilePickerFileType("Projet AutoTrad") { Patterns = ["*.json"] }],
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
@@ -114,6 +194,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         Pages.Clear();
         foreach (var page in PageDocument.LoadProject(path)) Pages.Add(new PageViewModel(page) { Analyzed = true });
+        OnPropertyChanged(nameof(HasPages));
+        RememberFolder(path);
         _projectPath = path;
         SelectedPage = Pages.FirstOrDefault();
         StatusText = $"Projet ouvert : {path}";
@@ -203,7 +285,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task ExportAsync() => RunBusyAsync(async () =>
     {
-        var folders = await _window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Dossier de sortie" });
+        var folders = await _window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Dossier de sortie",
+            SuggestedStartLocation = await StartFolderAsync(),
+        });
         if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } output) return;
         var pipeline = Pipeline;
         var pages = Pages.Where(p => p.Analyzed).ToList();
