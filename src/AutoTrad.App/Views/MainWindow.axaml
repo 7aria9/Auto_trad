@@ -13,6 +13,9 @@
     <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveProjectCommand}" />
     <KeyBinding Gesture="Ctrl+E" Command="{Binding ExportCommand}" />
     <KeyBinding Gesture="F5" Command="{Binding AnalyzeAllCommand}" />
+    <KeyBinding Gesture="F7" Command="{Binding TranslateAllCommand}" />
+    <KeyBinding Gesture="Ctrl+M" Command="{Binding MergeBubblesCommand}" />
+    <KeyBinding Gesture="Ctrl+R" Command="{Binding RereadCommand}" />
     <KeyBinding Gesture="F6" Command="{Binding TogglePreviewCommand}" />
     <KeyBinding Gesture="Ctrl+Enter" Command="{Binding ValidatePageCommand}" />
     <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
@@ -38,9 +41,24 @@
       <Setter Property="BorderBrush" Value="#9E9E9E" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <Style Selector="Border.bubble.edited">
+      <Setter Property="BorderBrush" Value="#FB8C00" />
+      <Setter Property="Background" Value="#18FB8C00" />
+    </Style>
     <Style Selector="Border.bubble.selected">
       <Setter Property="BorderThickness" Value="5" />
       <Setter Property="BorderBrush" Value="#1E88E5" />
+    </Style>
+    <Style Selector="Border.handle">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="#1E88E5" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="2" />
+    </Style>
+    <Style Selector="Panel#Overlay.drawing">
+      <Setter Property="Cursor" Value="Cross" />
     </Style>
     <Style Selector="Border.bubble TextBlock.badge">
       <Setter Property="Background" Value="#E53935" />
@@ -100,12 +118,22 @@
         <Separator />
         <MenuItem Header="_Quitter" Command="{Binding QuitCommand}" />
       </MenuItem>
-      <MenuItem Header="_Traduction">
-        <MenuItem Header="_Analyser et traduire" Command="{Binding AnalyzeAllCommand}" InputGesture="F5" />
+      <MenuItem Header="_Traitement">
+        <MenuItem Header="1. _Analyser (détection + lecture, gratuit)" Command="{Binding AnalyzeAllCommand}" InputGesture="F5" />
         <MenuItem Header="_Réanalyser la page" Command="{Binding ReanalyzePageCommand}" />
+        <Separator />
+        <MenuItem Header="2. _Traduire les bulles" Command="{Binding TranslateAllCommand}" InputGesture="F7" />
         <MenuItem Header="Re_traduire la page" Command="{Binding RetranslatePageCommand}" />
         <Separator />
         <MenuItem Header="_Valider toute la page" Command="{Binding ValidatePageCommand}" InputGesture="Ctrl+Enter" />
+      </MenuItem>
+      <MenuItem Header="_Bulles">
+        <MenuItem Header="_Dessiner une bulle oubliée" Command="{Binding ToggleDrawModeCommand}"
+                  ToggleType="CheckBox" IsChecked="{Binding DrawMode, Mode=OneWay}" />
+        <MenuItem Header="_Fusionner les bulles sélectionnées" Command="{Binding MergeBubblesCommand}" InputGesture="Ctrl+M" />
+        <MenuItem Header="_Supprimer les bulles sélectionnées" Command="{Binding DeleteBubblesCommand}" InputGesture="Delete" />
+        <Separator />
+        <MenuItem Header="_Relire le texte des bulles modifiées" Command="{Binding RereadCommand}" InputGesture="Ctrl+R" />
       </MenuItem>
       <MenuItem Header="_Affichage">
         <MenuItem Header="_Aperçu du résultat" Command="{Binding TogglePreviewCommand}" InputGesture="F6"
@@ -125,10 +153,18 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" Padding="6,4">
       <StackPanel Orientation="Horizontal" Spacing="2">
         <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" ToolTip.Tip="Ctrl+Maj+O" />
-        <Button Content="Ouvrir des images" Command="{Binding OpenImagesCommand}" ToolTip.Tip="Ctrl+O" />
         <Rectangle Classes="sep" />
-        <Button Content="▶ Analyser et traduire" Command="{Binding AnalyzeAllCommand}" IsEnabled="{Binding IsIdle}"
-                Classes="accent" ToolTip.Tip="Détecte les bulles, lit le texte et le traduit (F5)" />
+        <Button Content="① Analyser" Command="{Binding AnalyzeAllCommand}" IsEnabled="{Binding IsIdle}"
+                Classes="accent" ToolTip.Tip="Détecte les bulles et lit le texte, sans rien traduire : gratuit (F5)" />
+        <ToggleButton Content="✎ Dessiner" IsChecked="{Binding DrawMode}"
+                      ToolTip.Tip="Dessinez un cadre sur l'image pour ajouter une bulle oubliée" />
+        <Button Content="Fusionner" Command="{Binding MergeBubblesCommand}" ToolTip.Tip="Fusionne les bulles sélectionnées avec Ctrl+clic (Ctrl+M)" />
+        <Button Content="Supprimer" Command="{Binding DeleteBubblesCommand}" ToolTip.Tip="Supprime les bulles sélectionnées (Suppr)" />
+        <Button Content="↻ Relire le texte" Command="{Binding RereadCommand}" IsEnabled="{Binding IsIdle}"
+                ToolTip.Tip="Relit le texte des bulles modifiées ou sélectionnées (Ctrl+R)" />
+        <Rectangle Classes="sep" />
+        <Button Content="② Traduire" Command="{Binding TranslateAllCommand}" IsEnabled="{Binding IsIdle}"
+                Classes="accent" ToolTip.Tip="Traduit les bulles qui n'ont pas encore de traduction (F7)" />
         <ComboBox ItemsSource="{Binding Translators}" SelectedItem="{Binding Translator}" Width="110"
                   VerticalAlignment="Center" Margin="6,0" ToolTip.Tip="Moteur de traduction" />
         <TextBlock Text="→" VerticalAlignment="Center" Opacity="0.6" />
@@ -177,12 +213,13 @@
 
       <!-- Image + cadres des bulles -->
       <Panel Grid.Column="2" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="ImageScroller" Focusable="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
           <LayoutTransformControl HorizontalAlignment="Center" Margin="12">
             <LayoutTransformControl.LayoutTransform>
               <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
             </LayoutTransformControl.LayoutTransform>
-            <Panel>
+            <Panel x:Name="Overlay" Background="Transparent" Classes.drawing="{Binding DrawMode}"
+                   PointerPressed="OnOverlayPressed" PointerMoved="OnOverlayMoved" PointerReleased="OnOverlayReleased">
               <Image Source="{Binding DisplayedImage}" Stretch="None" />
               <ItemsControl ItemsSource="{Binding SelectedPage.Bubbles}" IsVisible="{Binding !ShowPreview}">
                 <ItemsControl.ItemsPanel>
@@ -201,15 +238,31 @@
                     <Border Classes="bubble"
                             Classes.validated="{Binding Validated}"
                             Classes.skip="{Binding Skip}"
+                            Classes.edited="{Binding Edited}"
                             Classes.selected="{Binding IsSelected}"
                             Width="{Binding Width}" Height="{Binding Height}"
+                            Cursor="SizeAll"
                             PointerPressed="OnBubblePressed">
-                      <TextBlock Classes="badge" Text="{Binding Index}" Foreground="White" FontWeight="Bold"
-                                 Padding="7,2" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                      <Panel>
+                        <TextBlock Classes="badge" Text="{Binding Index}" Foreground="White" FontWeight="Bold"
+                                   Padding="7,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="18,0,0,0" />
+                        <!-- Poignées de redimensionnement (bulle sélectionnée) -->
+                        <Border Classes="handle" Tag="nw" IsVisible="{Binding IsSelected}" Cursor="TopLeftCorner"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0" PointerPressed="OnHandlePressed" />
+                        <Border Classes="handle" Tag="ne" IsVisible="{Binding IsSelected}" Cursor="TopRightCorner"
+                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0" PointerPressed="OnHandlePressed" />
+                        <Border Classes="handle" Tag="sw" IsVisible="{Binding IsSelected}" Cursor="BottomLeftCorner"
+                                HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0" PointerPressed="OnHandlePressed" />
+                        <Border Classes="handle" Tag="se" IsVisible="{Binding IsSelected}" Cursor="BottomRightCorner"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0" PointerPressed="OnHandlePressed" />
+                      </Panel>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <Canvas IsHitTestVisible="False">
+                <Border x:Name="DrawPreview" IsVisible="False" BorderBrush="#1E88E5" BorderThickness="2" Background="#201E88E5" />
+              </Canvas>
             </Panel>
           </LayoutTransformControl>
         </ScrollViewer>
@@ -218,7 +271,7 @@
         <StackPanel IsVisible="{Binding !HasPages}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="440">
           <TextBlock Text="Bienvenue dans AutoTrad" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
           <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.75"
-                     Text="Ouvrez le dossier d'un chapitre (ou quelques images), puis lancez « Analyser et traduire ». Vous relisez et validez chaque bulle avant l'export." />
+                     Text="Ouvrez le dossier d'un chapitre, lancez ① Analyser (gratuit), corrigez les cadres si besoin, puis ② Traduire. Vous relisez et validez chaque bulle avant l'export." />
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
             <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" Classes="accent" />
             <Button Content="Ouvrir des images" Command="{Binding OpenImagesCommand}" />
