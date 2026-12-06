@@ -1,0 +1,32 @@
+namespace AutoTrad.Core.Translation;
+
+public sealed class TranslationOptions
+{
+    /// <summary>Code langue source (ISO 639-1), ex. "EN".</summary>
+    public string SourceLanguage { get; set; } = "EN";
+    /// <summary>Code langue cible (ISO 639-1), ex. "FR".</summary>
+    public string TargetLanguage { get; set; } = "FR";
+    /// <summary>Glossaire imposé : noms de personnages, techniques, lieux… (source → traduction).</summary>
+    public Dictionary<string, string> Glossary { get; set; } = new();
+    /// <summary>Contexte libre (titre de la série, ton, tutoiement/vouvoiement…) passé aux moteurs LLM.</summary>
+    public string? Context { get; set; }
+}
+
+public interface ITranslator
+{
+    string Name { get; }
+
+    /// <summary>
+    /// Traduit toutes les bulles d'une page en un seul appel, dans l'ordre de lecture,
+    /// pour que le moteur garde le contexte du dialogue. Retourne autant de lignes qu'en entrée.
+    /// </summary>
+    Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default);
+}
+
+/// <summary>Ne traduit rien : utile pour tester le pipeline ou saisir les traductions à la main.</summary>
+public sealed class ManualTranslator : ITranslator
+{
+    public string Name => "Manuel";
+    public Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<string>>(texts.Select(_ => "").ToList());
+}

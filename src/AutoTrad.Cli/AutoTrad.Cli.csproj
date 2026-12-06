@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>autotrad</AssemblyName>
+    <RootNamespace>AutoTrad.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutoTrad.Core\AutoTrad.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\autotrad.settings.json" CopyToOutputDirectory="PreserveNewest" Link="autotrad.settings.json" />
+    <None Include="..\..\models\**" Exclude="..\..\models\README.md" CopyToOutputDirectory="PreserveNewest" LinkBase="models" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,116 @@
+using AutoTrad.Core.Detection;
+using AutoTrad.Core.Inpainting;
+using AutoTrad.Core.Models;
+using AutoTrad.Core.Ocr;
+using AutoTrad.Core.Pipeline;
+using AutoTrad.Core.Rendering;
+using AutoTrad.Core.Translation;
+using OpenCvSharp;
+
+namespace AutoTrad.Core.Tests;
+
+public class PipelineTests
+{
+    [Fact]
+    public void ContourDetector_FindsBothBubbles_InReadingOrder()
+    {
+        using var img = SyntheticPage.Create();
+        var found = new ContourBubbleDetector().Detect(img);
+
+        Assert.Equal(2, found.Count);
+        Assert.True(found[0].Box.IoU(ToBox(SyntheticPage.Bubble1)) > 0.8, $"bulle 1 : {found[0].Box}");
+        Assert.True(found[1].Box.IoU(ToBox(SyntheticPage.Bubble2)) > 0.8, $"bulle 2 : {found[1].Box}");
+    }
+
+    [Fact]
+    public void ContourDetector_WorksOnLongWebtoonStrip()
+    {
+        using var page = SyntheticPage.Create();
+        using var strip = new Mat(new Size(page.Width, page.Height * 6), MatType.CV_8UC3, new Scalar(90, 140, 190));
+        page.CopyTo(new Mat(strip, new Rect(0, page.Height * 4, page.Width, page.Height)));
+
+        var found = new ContourBubbleDetector().Detect(strip);
+
+        Assert.Equal(2, found.Count);
+        Assert.All(found, f => Assert.True(f.Box.Y > page.Height * 4));
+    }
+
+    [Fact]
+    public void Eraser_RemovesText_ButKeepsBubbleOutline()
+    {
+        using var img = SyntheticPage.Create();
+        var r = SyntheticPage.Bubble1;
+        new OpenCvTextEraser().Erase(img, ToBox(r));
+
+        // Centre de la bulle : plus aucun pixel sombre.
+        var inner = new Rect(r.X + r.Width / 4, r.Y + r.Height / 4, r.Width / 2, r.Height / 2);
+        using var gray = new Mat(img, inner).CvtColor(ColorConversionCodes.BGR2GRAY);
+        using var dark = gray.Threshold(160, 255, ThresholdTypes.BinaryInv);
+        Assert.Equal(0, Cv2.CountNonZero(dark));
+
+        // Le contour noir de la bulle (bord gauche, au milieu) est intact.
+        var edge = img.At<Vec3b>(r.Y + r.Height / 2, r.X + 1);
+        Assert.True(edge.Item0 < 80, $"contour effacé : {edge}");
+    }
+
+    [Fact]
+    public async Task FullPipeline_AnalyzesTranslatesAndRenders()
+    {
+        var dir = Directory.CreateTempSubdirectory("autotrad");
+        var input = Path.Combine(dir.FullName, "page 01.png");
+        using (var img = SyntheticPage.Create()) img.SaveImage(input);
+
+        var pipeline = new TranslationPipeline(
+            new ContourBubbleDetector(), new FakeOcr(), new FakeTranslator(), new OpenCvTextEraser(), new TextRenderer());
+
+        var page = pipeline.Analyze(input);
+        Assert.Equal(2, page.Bubbles.Count);
+
+        await pipeline.TranslateAsync(page, new TranslationOptions());
+        Assert.All(page.Bubbles, b => Assert.StartsWith("FR:", b.TranslatedText));
+
+        // Rien n'est validé : l'image rendue est identique à l'originale.
+        var output = Path.Combine(dir.FullName, "out.png");
+        pipeline.RenderToFile(page, output);
+        using (var original = Cv2.ImRead(input))
+        using (var unchanged = Cv2.ImRead(output))
+            Assert.Equal(0, Cv2.Norm(original, unchanged, NormTypes.L1));
+
+        foreach (var b in page.Bubbles) b.Validated = true;
+        pipeline.RenderToFile(page, output);
+        using (var original = Cv2.ImRead(input))
+        using (var rendered = Cv2.ImRead(output))
+            Assert.True(Cv2.Norm(original, rendered, NormTypes.L1) > 0);
+
+        // Le projet se sauvegarde et se recharge.
+        var project = Path.Combine(dir.FullName, "projet.json");
+        PageDocument.SaveProject(project, [page]);
+        var reloaded = PageDocument.LoadProject(project);
+        Assert.Equal(page.Bubbles[1].Bounds, reloaded[0].Bubbles[1].Bounds);
+        Assert.True(reloaded[0].Bubbles[0].Validated);
+    }
+
+    [Fact]
+    public void ExpandInputs_SortsChapterPagesNaturally()
+    {
+        var dir = Directory.CreateTempSubdirectory("autotrad");
+        foreach (var n in new[] { "10.png", "2.jpg", "1.webp", "notes.txt" }) File.WriteAllText(Path.Combine(dir.FullName, n), "");
+        var files = TranslationPipeline.ExpandInputs([dir.FullName]).Select(Path.GetFileName);
+        Assert.Equal(["1.webp", "2.jpg", "10.png"], files);
+    }
+
+    private static Box ToBox(Rect r) => new(r.X, r.Y, r.Width, r.Height);
+
+    private sealed class FakeOcr : IOcrEngine
+    {
+        private int _n;
+        public string Recognize(Mat crop) => $"LINE {++_n}";
+    }
+
+    private sealed class FakeTranslator : ITranslator
+    {
+        public string Name => "fake";
+        public Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions o, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>(texts.Select(t => "FR: " + t).ToList());
+    }
+}
