@@ -174,7 +174,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Pages.Add(new PageViewModel(new PageDocument { ImagePath = file }));
             OnPropertyChanged(nameof(HasPages));
             SelectedPage ??= Pages.FirstOrDefault();
-            StatusText = $"{Pages.Count} page(s) chargée(s). Cliquez sur « Analyser et traduire ».";
+            StatusText = $"{Pages.Count} page(s) chargée(s). Cliquez sur « ① Analyser ».";
         }
         catch (Exception ex) { StatusText = ex.Message; }
     }

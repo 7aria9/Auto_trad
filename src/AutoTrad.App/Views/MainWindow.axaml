@@ -151,7 +151,7 @@
     <!-- Barre d'outils -->
     <Border DockPanel.Dock="Top" Classes="toolbar" BorderThickness="0,0,0,1"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" Padding="6,4">
-      <StackPanel Orientation="Horizontal" Spacing="2">
+      <WrapPanel Orientation="Horizontal">
         <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" ToolTip.Tip="Ctrl+Maj+O" />
         <Rectangle Classes="sep" />
         <Button Content="① Analyser" Command="{Binding AnalyzeAllCommand}" IsEnabled="{Binding IsIdle}"
@@ -176,7 +176,7 @@
         <Button Content="Exporter" Command="{Binding ExportCommand}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="Ctrl+E" />
         <Rectangle Classes="sep" />
         <Button Content="⚙ Options" Command="{Binding OpenOptionsCommand}" />
-      </StackPanel>
+      </WrapPanel>
     </Border>
 
     <!-- Barre d'état -->
