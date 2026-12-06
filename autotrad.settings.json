@@ -1,0 +1,29 @@
+{
+  "Translator": "claude",
+  "ClaudeModel": "claude-opus-5-5",
+  "ClaudeEffort": "medium",
+  "OllamaModel": "qwen2.5:14b",
+  "OllamaEndpoint": "http://localhost:11434",
+  "TessdataPath": "models/tessdata",
+  "OcrLanguage": "eng",
+  "BubbleModelPath": "models/bubbles.onnx",
+  "DetectionConfidence": 0.35,
+  "Translation": {
+    "SourceLanguage": "EN",
+    "TargetLanguage": "FR",
+    "Glossary": {},
+    "Context": null
+  },
+  "TextStyle": {
+    "FontPath": null,
+    "FontFamily": "Comic Sans MS",
+    "UpperCase": true,
+    "MinFontSize": 10,
+    "MaxFontSize": 42,
+    "LineSpacing": 1.1,
+    "PaddingX": 0.14,
+    "PaddingY": 0.16,
+    "Color": "#000000",
+    "StrokeWidth": 0
+  }
+}

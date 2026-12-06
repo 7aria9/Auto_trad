@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{F0069FDB-5CD3-4DC6-83E0-4B40046D8F48}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AutoTrad.Core", "src\AutoTrad.Core\AutoTrad.Core.csproj", "{E0C798E6-41B9-4E15-8872-1C652AF02341}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0F7B927E-2CAF-4531-87FB-FB8B46B0B8A9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AutoTrad.Core.Tests", "tests\AutoTrad.Core.Tests\AutoTrad.Core.Tests.csproj", "{F3B2D999-7E86-4DAF-A064-B3688C900327}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AutoTrad.Cli", "src\AutoTrad.Cli\AutoTrad.Cli.csproj", "{A5C6CCB5-0588-4EE5-8227-951C32439882}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AutoTrad.App", "src\AutoTrad.App\AutoTrad.App.csproj", "{9385B084-7F8E-4C48-80B8-D842DD973F4B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E0C798E6-41B9-4E15-8872-1C652AF02341}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E0C798E6-41B9-4E15-8872-1C652AF02341}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E0C798E6-41B9-4E15-8872-1C652AF02341}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E0C798E6-41B9-4E15-8872-1C652AF02341}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F3B2D999-7E86-4DAF-A064-B3688C900327}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F3B2D999-7E86-4DAF-A064-B3688C900327}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F3B2D999-7E86-4DAF-A064-B3688C900327}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F3B2D999-7E86-4DAF-A064-B3688C900327}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A5C6CCB5-0588-4EE5-8227-951C32439882}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A5C6CCB5-0588-4EE5-8227-951C32439882}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A5C6CCB5-0588-4EE5-8227-951C32439882}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A5C6CCB5-0588-4EE5-8227-951C32439882}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9385B084-7F8E-4C48-80B8-D842DD973F4B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9385B084-7F8E-4C48-80B8-D842DD973F4B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9385B084-7F8E-4C48-80B8-D842DD973F4B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9385B084-7F8E-4C48-80B8-D842DD973F4B}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{E0C798E6-41B9-4E15-8872-1C652AF02341} = {F0069FDB-5CD3-4DC6-83E0-4B40046D8F48}
+		{F3B2D999-7E86-4DAF-A064-B3688C900327} = {0F7B927E-2CAF-4531-87FB-FB8B46B0B8A9}
+		{A5C6CCB5-0588-4EE5-8227-951C32439882} = {F0069FDB-5CD3-4DC6-83E0-4B40046D8F48}
+		{9385B084-7F8E-4C48-80B8-D842DD973F4B} = {F0069FDB-5CD3-4DC6-83E0-4B40046D8F48}
+	EndGlobalSection
+EndGlobal
