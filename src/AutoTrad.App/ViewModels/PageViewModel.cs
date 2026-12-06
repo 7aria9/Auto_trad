@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using AutoTrad.Core.Models;
+using AutoTrad.Core.Pipeline;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AutoTrad.App.ViewModels;
@@ -18,8 +19,19 @@ public sealed partial class PageViewModel : ObservableObject
 
     [ObservableProperty] private bool _analyzed;
 
-    public string Status => !Analyzed ? "à analyser"
-        : $"{Model.Bubbles.Count(b => b.Validated)}/{Model.Bubbles.Count(b => !b.Skip)} validées";
+    public string Status
+    {
+        get
+        {
+            if (!Analyzed) return "à analyser";
+            var active = Model.Bubbles.Where(b => !b.Skip).ToList();
+            var edited = active.Count(b => b.Edited);
+            var suffix = edited > 0 ? $" · {edited} à relire" : "";
+            if (TranslationPipeline.NeedsTranslation(Model))
+                return $"{active.Count} bulle(s), à traduire{suffix}";
+            return $"{active.Count(b => b.Validated)}/{active.Count} validées{suffix}";
+        }
+    }
 
     public void Replace(PageDocument model)
     {
@@ -27,6 +39,7 @@ public sealed partial class PageViewModel : ObservableObject
         Reload();
     }
 
+    /// <summary>Reconstruit la liste après un changement de structure (ajout, suppression, fusion).</summary>
     public void Reload()
     {
         Bubbles.Clear();

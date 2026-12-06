@@ -65,15 +65,22 @@ Sous Windows, Tesseract a besoin du [redistribuable Visual C++](https://learn.mi
 dotnet run --project src/AutoTrad.App
 ```
 
-1. **Ouvrir des images** ou **Ouvrir un dossier** (les pages sont triées dans l'ordre : 1, 2, …, 10).
-2. **Analyser et traduire** : bulles détectées, texte lu puis traduit page par page (le moteur voit
-   toute la page pour garder le contexte du dialogue).
-3. Relire à droite : corriger l'OCR ou la traduction, cocher **Validée** (ou **Ignorer** pour un faux positif).
-   Cliquer sur un cadre dans l'image sélectionne la bulle. Cadre rouge = à valider, vert = validée.
-4. **Aperçu** (F6) pour voir le rendu final, **Enregistrer le projet** (Ctrl+S) pour reprendre plus tard.
-5. **Exporter** (Ctrl+E) : seules les bulles validées sont remplacées.
+1. **Ouvrir un dossier** (ou des images) : les pages sont triées dans l'ordre (1, 2, …, 10).
+2. **① Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR Tesseract :
+   rien n'est envoyé à un service payant à cette étape.
+3. **Corriger les cadres** si la détection s'est trompée :
+   - clic sur un cadre pour le sélectionner, glisser pour le déplacer, poignées d'angle pour l'agrandir ou le réduire ;
+   - **Supprimer** (Suppr) une fausse détection ;
+   - **✎ Dessiner** un cadre autour d'une bulle oubliée ;
+   - **Fusionner** (Ctrl+M) deux cadres sélectionnés avec Ctrl+clic, par exemple une bulle coupée en deux ;
+   - **↻ Relire le texte** (Ctrl+R) pour relire les cadres modifiés (en orange).
+4. **② Traduire** (F7) : seules les bulles sans traduction sont envoyées, vos corrections sont gardées.
+5. Relire à droite : corriger la traduction, cocher **Validée** (ou **Ignorer**).
+   Cadre rouge = à valider, vert = validée, orange = texte à relire.
+6. **Aperçu** (F6) pour voir le rendu final, **Enregistrer le projet** (Ctrl+S) pour reprendre plus tard.
+7. **Exporter** (Ctrl+E) : seules les bulles validées sont remplacées.
 
-Raccourcis : Ctrl+O images, Ctrl+Maj+O dossier, F5 analyser et traduire, Ctrl+Entrée tout valider,
+Raccourcis : Ctrl+O images, Ctrl+Maj+O dossier, F5 analyser, F7 traduire, Ctrl+Entrée tout valider,
 Ctrl+plus / Ctrl+moins zoom, Ctrl+virgule Options.
 
 ![Appli](docs/appli.png)
@@ -81,8 +88,10 @@ Ctrl+plus / Ctrl+moins zoom, Ctrl+virgule Options.
 ### Ligne de commande
 
 ```
-autotrad analyze chapitre12/ -p ch12.json     # détecte, lit, traduit, enregistre le projet
-# relire ch12.json (champ "Validated": true), ou l'ouvrir dans l'appli
+autotrad analyze chapitre12/ -p ch12.json     # détecte et lit le texte (gratuit), enregistre le projet
+# vérifier / corriger ch12.json, ou l'ouvrir dans l'appli
+autotrad translate -p ch12.json                # traduit les bulles sans traduction (--force : toutes)
+# valider (champ "Validated": true) dans le fichier ou dans l'appli
 autotrad render -p ch12.json -o ch12-fr/       # réinsère les traductions validées
 autotrad run chapitre12/ -o ch12-fr/           # tout d'un coup, sans relecture
 ```

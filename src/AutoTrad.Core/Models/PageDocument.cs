@@ -10,6 +10,12 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
     [JsonIgnore] public int Bottom => Y + Height;
     [JsonIgnore] public int Area => Math.Max(0, Width) * Math.Max(0, Height);
 
+    public static Box Union(Box a, Box b)
+    {
+        var x = Math.Min(a.X, b.X); var y = Math.Min(a.Y, b.Y);
+        return new Box(x, y, Math.Max(a.Right, b.Right) - x, Math.Max(a.Bottom, b.Bottom) - y);
+    }
+
     public Box Inflate(int dx, int dy) => new(X - dx, Y - dy, Width + 2 * dx, Height + 2 * dy);
 
     public Box Clamp(int imageWidth, int imageHeight)
@@ -43,6 +49,8 @@ public sealed class Bubble
     public bool Validated { get; set; }
     /// <summary>Bulle ignorée (faux positif, onomatopée qu'on garde, etc.).</summary>
     public bool Skip { get; set; }
+    /// <summary>Cadre ajouté, déplacé ou redimensionné à la main : le texte est à relire.</summary>
+    public bool Edited { get; set; }
 }
 
 /// <summary>Une page (image) et toutes ses bulles : c'est l'unité de travail sauvegardée.</summary>
@@ -52,6 +60,13 @@ public sealed class PageDocument
     public int Width { get; set; }
     public int Height { get; set; }
     public List<Bubble> Bubbles { get; set; } = new();
+
+    /// <summary>Remet les bulles dans l'ordre de lecture (haut en bas, puis gauche à droite) et les renumérote.</summary>
+    public void Renumber()
+    {
+        Bubbles = Bubbles.OrderBy(b => b.Bounds.Y).ThenBy(b => b.Bounds.X).ToList();
+        for (var i = 0; i < Bubbles.Count; i++) Bubbles[i].Index = i + 1;
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 

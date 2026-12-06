@@ -113,8 +113,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void TogglePreview() => ShowPreview = !ShowPreview;
     partial void OnSelectedBubbleChanged(BubbleViewModel? oldValue, BubbleViewModel? newValue)
     {
-        if (oldValue is not null) oldValue.IsSelected = false;
-        if (newValue is not null) newValue.IsSelected = true;
+        // Sélection depuis la liste de relecture : sélection simple.
+        if (SelectedPage is null) return;
+        foreach (var b in SelectedPage.Bubbles) b.IsSelected = b == newValue;
     }
 
     // ---------- Fichiers ----------
@@ -173,7 +174,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Pages.Add(new PageViewModel(new PageDocument { ImagePath = file }));
             OnPropertyChanged(nameof(HasPages));
             SelectedPage ??= Pages.FirstOrDefault();
-            StatusText = $"{Pages.Count} page(s) chargée(s). Cliquez sur « Analyser et traduire ».";
+            StatusText = $"{Pages.Count} page(s) chargée(s). Cliquez sur « ① Analyser ».";
         }
         catch (Exception ex) { StatusText = ex.Message; }
     }
@@ -224,16 +225,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private TranslationPipeline Pipeline => _pipeline ??= PipelineFactory.Create(_settings);
 
+    /// <summary>Étape 1, gratuite : détecte les bulles et lit le texte, sans rien traduire.</summary>
     [RelayCommand]
     private Task AnalyzeAllAsync() => RunBusyAsync(async () =>
     {
         var todo = Pages.Where(p => !p.Analyzed).ToList();
+        if (todo.Count == 0)
+        {
+            StatusText = "Toutes les pages sont déjà analysées. Pour recommencer une page : Traduction › Réanalyser la page.";
+            return;
+        }
         for (var i = 0; i < todo.Count; i++)
         {
-            StatusText = $"Page {i + 1}/{todo.Count} : {todo[i].Name}…";
+            StatusText = $"Analyse {i + 1}/{todo.Count} : {todo[i].Name}…";
             await AnalyzePageAsync(todo[i]);
         }
-        StatusText = $"{todo.Count} page(s) analysée(s) et traduite(s). Relisez, corrigez et validez les bulles.";
+        StatusText = $"{todo.Count} page(s) analysée(s). Corrigez les cadres si besoin (supprimer, déplacer, redimensionner, dessiner), puis cliquez sur « Traduire ».";
     });
 
     [RelayCommand]
@@ -243,6 +250,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = $"Analyse de {SelectedPage.Name}…";
         await AnalyzePageAsync(SelectedPage);
         StatusText = $"{SelectedPage.Name} : {SelectedPage.Bubbles.Count} bulle(s).";
+    });
+
+    private async Task AnalyzePageAsync(PageViewModel page)
+    {
+        var pipeline = Pipeline;
+        var doc = await Task.Run(() => pipeline.Analyze(page.Model.ImagePath));
+        page.Replace(doc);
+        page.Analyzed = true;
+        page.RefreshStatus();
+        if (page == SelectedPage) await RefreshImageAsync();
+    }
+
+    /// <summary>Étape 2, payante : traduit les bulles qui n'ont pas encore de traduction.</summary>
+    [RelayCommand]
+    private Task TranslateAllAsync() => RunBusyAsync(async () =>
+    {
+        var pending = Pages.Where(p => p.Analyzed && p.Model.Bubbles.Any(b => b.Edited && !b.Skip)).ToList();
+        if (pending.Count > 0)
+        {
+            StatusText = "Des cadres modifiés n'ont pas été relus : cliquez d'abord sur « Relire le texte ».";
+            return;
+        }
+        var todo = Pages.Where(p => p.Analyzed && TranslationPipeline.NeedsTranslation(p.Model)).ToList();
+        if (todo.Count == 0)
+        {
+            StatusText = Pages.Any(p => !p.Analyzed)
+                ? "Analysez d'abord les pages (bouton « Analyser »)."
+                : "Rien à traduire : toutes les bulles ont une traduction. Pour recommencer une page : Traduction › Retraduire la page.";
+            return;
+        }
+        for (var i = 0; i < todo.Count; i++)
+        {
+            StatusText = $"Traduction {i + 1}/{todo.Count} : {todo[i].Name} avec {Pipeline.Translator.Name}…";
+            await Pipeline.TranslateAsync(todo[i].Model, _settings.Translation, onlyMissing: true);
+            todo[i].Reload();
+        }
+        StatusText = $"{todo.Count} page(s) traduite(s). Relisez, corrigez et validez les bulles.";
+        if (ShowPreview) await RefreshImageAsync();
     });
 
     [RelayCommand]
@@ -255,16 +300,115 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = "Traduction terminée.";
     });
 
-    private async Task AnalyzePageAsync(PageViewModel page)
+    // ---------- Correction des cadres ----------
+
+    [ObservableProperty] private bool _drawMode;
+
+    [RelayCommand]
+    private void ToggleDrawMode() => DrawMode = !DrawMode;
+
+    partial void OnDrawModeChanged(bool value)
     {
-        var pipeline = Pipeline;
-        var doc = await Task.Run(() => pipeline.Analyze(page.Model.ImagePath));
-        await pipeline.TranslateAsync(doc, _settings.Translation);
-        page.Replace(doc);
-        page.Analyzed = true;
-        page.RefreshStatus();
-        if (page == SelectedPage) await RefreshImageAsync();
+        if (value) StatusText = "Dessinez un cadre sur l'image autour de la bulle oubliée.";
     }
+
+    private IEnumerable<BubbleViewModel> SelectedBubbles =>
+        SelectedPage?.Bubbles.Where(b => b.IsSelected) ?? [];
+
+    /// <summary>Sélectionne une bulle ; avec <paramref name="additive"/> (Ctrl), l'ajoute à la sélection.</summary>
+    public void SelectBubble(BubbleViewModel? bubble, bool additive)
+    {
+        if (SelectedPage is null) return;
+        if (!additive)
+            foreach (var b in SelectedPage.Bubbles) b.IsSelected = false;
+        if (bubble is not null) bubble.IsSelected = !additive || !bubble.IsSelected;
+        // Pas d'appel à OnSelectedBubbleChanged pour ne pas casser la multi-sélection.
+        _selectedBubble = bubble is { IsSelected: true } ? bubble : SelectedBubbles.FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedBubble));
+    }
+
+    /// <summary>Nouveau cadre pendant un déplacement ou un redimensionnement.</summary>
+    public void SetBounds(BubbleViewModel bubble, Box box)
+    {
+        if (SelectedPage is null) return;
+        bubble.Bounds = box.Clamp(SelectedPage.Model.Width > 0 ? SelectedPage.Model.Width : int.MaxValue,
+                                  SelectedPage.Model.Height > 0 ? SelectedPage.Model.Height : int.MaxValue);
+    }
+
+    public void EndEdit(BubbleViewModel bubble)
+    {
+        bubble.Edited = true;
+        SelectedPage?.RefreshStatus();
+        StatusText = "Cadre modifié : cliquez sur « Relire le texte » pour relire la bulle.";
+    }
+
+    public void AddBubble(Box box)
+    {
+        if (SelectedPage is null || box.Width < 12 || box.Height < 12) return;
+        var bubble = new Bubble { Bounds = box, Confidence = 1, Edited = true };
+        SelectedPage.Model.Bubbles.Add(bubble);
+        SelectedPage.Model.Renumber();
+        SelectedPage.Reload();
+        SelectBubble(SelectedPage.Bubbles.First(b => b.Model == bubble), additive: false);
+        DrawMode = false;
+        StatusText = $"Bulle {bubble.Index} ajoutée. Cliquez sur « Relire le texte » pour lire son contenu.";
+    }
+
+    [RelayCommand]
+    private void DeleteBubbles()
+    {
+        if (SelectedPage is null) return;
+        var selected = SelectedBubbles.Select(b => b.Model).ToList();
+        if (selected.Count == 0) { StatusText = "Sélectionnez d'abord une bulle (clic sur son cadre)."; return; }
+        SelectedPage.Model.Bubbles.RemoveAll(selected.Contains);
+        SelectedPage.Model.Renumber();
+        SelectedPage.Reload();
+        StatusText = $"{selected.Count} bulle(s) supprimée(s).";
+        if (ShowPreview) _ = RefreshImageAsync();
+    }
+
+    /// <summary>Fusionne les bulles sélectionnées (Ctrl+clic) en une seule, par exemple une bulle coupée en deux.</summary>
+    [RelayCommand]
+    private void MergeBubbles()
+    {
+        if (SelectedPage is null) return;
+        var selected = SelectedBubbles.Select(b => b.Model).OrderBy(b => b.Index).ToList();
+        if (selected.Count < 2) { StatusText = "Sélectionnez au moins deux bulles avec Ctrl+clic pour les fusionner."; return; }
+        var merged = selected[0];
+        foreach (var other in selected.Skip(1))
+        {
+            merged.Bounds = Box.Union(merged.Bounds, other.Bounds);
+            SelectedPage.Model.Bubbles.Remove(other);
+        }
+        merged.Edited = true;
+        merged.TranslatedText = "";
+        merged.Validated = false;
+        SelectedPage.Model.Renumber();
+        SelectedPage.Reload();
+        SelectBubble(SelectedPage.Bubbles.First(b => b.Model == merged), additive: false);
+        StatusText = $"{selected.Count} bulles fusionnées. Cliquez sur « Relire le texte ».";
+    }
+
+    /// <summary>Relit le texte des bulles sélectionnées, ou de toutes les bulles modifiées de la page.</summary>
+    [RelayCommand]
+    private Task RereadAsync() => RunBusyAsync(async () =>
+    {
+        var page = SelectedPage;
+        if (page is null) return;
+        var targets = SelectedBubbles.Where(b => b.Edited).ToList();
+        if (targets.Count == 0) targets = page.Bubbles.Where(b => b.Edited).ToList();
+        if (targets.Count == 0) targets = SelectedBubbles.ToList();
+        if (targets.Count == 0) { StatusText = "Aucune bulle modifiée à relire. Sélectionnez une bulle pour la relire."; return; }
+
+        StatusText = $"Lecture de {targets.Count} bulle(s)…";
+        var pipeline = Pipeline;
+        var models = targets.Select(t => t.Model).ToList();
+        await Task.Run(() => pipeline.Reread(page.Model, models));
+        foreach (var t in targets) t.Refresh();
+        page.RefreshStatus();
+        var empty = targets.Count(t => string.IsNullOrWhiteSpace(t.SourceText));
+        StatusText = $"{targets.Count} bulle(s) relue(s)." + (empty > 0 ? $" {empty} sans texte lisible : vérifiez le cadre ou saisissez le texte." : "");
+    });
 
     [RelayCommand]
     private void ValidatePage()

@@ -55,13 +55,44 @@ public sealed class TranslationPipeline(
         return page;
     }
 
-    /// <summary>Étape 2 : traduit toutes les bulles de la page en un seul appel (contexte du dialogue).</summary>
-    public async Task TranslateAsync(PageDocument page, TranslationOptions options, CancellationToken ct = default)
+    /// <summary>Relit le texte de bulles dont le cadre a été corrigé à la main.</summary>
+    public void Reread(PageDocument page, IEnumerable<Bubble> bubbles)
+    {
+        using var image = LoadImage(page.ImagePath);
+        foreach (var bubble in bubbles)
+        {
+            bubble.Bounds = bubble.Bounds.Clamp(image.Width, image.Height);
+            if (bubble.Bounds.Area == 0) continue;
+            using var shape = BubbleShape.Analyze(image, bubble.Bounds);
+            using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
+            var text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
+            if (text != bubble.SourceText)
+            {
+                bubble.SourceText = text;
+                bubble.TranslatedText = "";
+                bubble.Validated = false;
+            }
+            bubble.Edited = false;
+        }
+    }
+
+    /// <summary>Une page a-t-elle des bulles encore sans traduction ?</summary>
+    public static bool NeedsTranslation(PageDocument page) =>
+        page.Bubbles.Any(b => !b.Skip && !string.IsNullOrWhiteSpace(b.SourceText) && string.IsNullOrWhiteSpace(b.TranslatedText));
+
+    /// <summary>
+    /// Étape 2 : traduit les bulles de la page en un seul appel (tout le dialogue est envoyé pour le contexte).
+    /// <paramref name="onlyMissing"/> : ne remplace que les traductions vides (les corrections faites à la main sont gardées).
+    /// </summary>
+    public async Task TranslateAsync(PageDocument page, TranslationOptions options, CancellationToken ct = default, bool onlyMissing = false)
     {
         var bubbles = page.Bubbles.Where(b => !b.Skip && !string.IsNullOrWhiteSpace(b.SourceText)).ToList();
         if (bubbles.Count == 0) return;
+        if (onlyMissing && !bubbles.Any(b => string.IsNullOrWhiteSpace(b.TranslatedText))) return;
         var translations = await Translator.TranslateAsync(bubbles.Select(b => b.SourceText).ToList(), options, ct);
-        for (var i = 0; i < bubbles.Count; i++) bubbles[i].TranslatedText = translations[i];
+        for (var i = 0; i < bubbles.Count; i++)
+            if (!onlyMissing || string.IsNullOrWhiteSpace(bubbles[i].TranslatedText))
+                bubbles[i].TranslatedText = translations[i];
     }
 
     /// <summary>Étape 4 : produit l'image finale (PNG) avec les traductions validées.</summary>
