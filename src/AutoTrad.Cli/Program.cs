@@ -14,6 +14,8 @@ const string Usage = """
       --translator claude|deepl|ollama|manual   (défaut : réglages)
       --target FR                               langue cible
       --settings chemin/autotrad.settings.json
+      --fusion                                  analyze/run : met les images bout à bout et les traite comme une seule
+                                                (bulles à cheval entre deux images) ; l'export les recoupe.
     """;
 
 if (args.Length == 0 || args[0] is "-h" or "--help") { Console.WriteLine(Usage); return 0; }
@@ -24,6 +26,7 @@ string project = "projet.json", output = "sortie";
 string? translator = null, target = null, settingsPath = null;
 var all = false;
 var force = false;
+var fusion = false;
 for (var i = 1; i < args.Length; i++)
 {
     switch (args[i])
@@ -35,6 +38,7 @@ for (var i = 1; i < args.Length; i++)
         case "--settings": settingsPath = args[++i]; break;
         case "--all": all = true; break;
         case "--force": force = true; break;
+        case "--fusion": fusion = true; break;
         default: inputs.Add(args[i]); break;
     }
 }
@@ -50,7 +54,7 @@ try
     {
         case "analyze":
         {
-            var pages = AnalyzeAll(pipeline, inputs);
+            var pages = AnalyzeAll(pipeline, inputs, fusion);
             PageDocument.SaveProject(project, pages);
             Console.WriteLine($"Projet enregistré : {Path.GetFullPath(project)} — vérifiez-le puis lancez « autotrad translate ».");
             return 0;
@@ -71,7 +75,7 @@ try
         }
         case "run":
         {
-            var pages = AnalyzeAll(pipeline, inputs);
+            var pages = AnalyzeAll(pipeline, inputs, fusion);
             await TranslateAll(pipeline, pages, settings, onlyMissing: false);
             foreach (var page in pages) RenderPage(pipeline, page, output, onlyValidated: false);
             return 0;
@@ -87,14 +91,23 @@ catch (Exception ex)
     return 1;
 }
 
-static List<PageDocument> AnalyzeAll(TranslationPipeline pipeline, List<string> inputs)
+static List<PageDocument> AnalyzeAll(TranslationPipeline pipeline, List<string> inputs, bool fusion)
 {
     var files = TranslationPipeline.ExpandInputs(inputs);
     if (files.Count == 0) throw new ArgumentException("Aucune image en entrée.");
+    List<PagePart>? parts = null;
+    if (fusion && files.Count > 1)
+    {
+        var merged = PageStitcher.Stitch(files, Path.Combine(AppSettings.UserDirectory, "fusions", PageStitcher.DefaultName(files)));
+        Console.WriteLine($"{files.Count} images assemblées : {merged.Width} × {merged.Height} px");
+        files = [merged.ImagePath];
+        parts = merged.Parts;
+    }
     var pages = new List<PageDocument>();
     foreach (var file in files)
     {
         var page = pipeline.Analyze(file);
+        page.Parts = parts;
         Console.WriteLine($"{Path.GetFileName(file)} : {page.Bubbles.Count} bulle(s)");
         foreach (var b in page.Bubbles) Console.WriteLine($"  [{b.Index}] {b.SourceText}");
         pages.Add(page);
@@ -115,7 +128,5 @@ static async Task TranslateAll(TranslationPipeline pipeline, List<PageDocument> 
 
 static void RenderPage(TranslationPipeline pipeline, PageDocument page, string output, bool onlyValidated)
 {
-    var path = Path.Combine(output, Path.GetFileNameWithoutExtension(page.ImagePath) + ".png");
-    pipeline.RenderToFile(page, path, onlyValidated);
-    Console.WriteLine($"→ {path}");
+    foreach (var path in pipeline.Export(page, output, onlyValidated)) Console.WriteLine($"→ {path}");
 }

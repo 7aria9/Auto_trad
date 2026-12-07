@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using AutoTrad.App.Views;
 using AutoTrad.Core.Models;
 using AutoTrad.Core.Pipeline;
 using Avalonia.Controls;
@@ -132,7 +133,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (args.Count == 0) return;
         if (args.Count == 1 && args[0].EndsWith(".json", StringComparison.OrdinalIgnoreCase)) LoadProject(args[0]);
-        else AddPages(args);
+        else _ = AddPagesAsync(args);
     }
 
     [RelayCommand]
@@ -145,7 +146,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             AllowMultiple = true,
             FileTypeFilter = [new FilePickerFileType("Images") { Patterns = TranslationPipeline.ImageExtensions.Select(e => "*" + e).ToArray() }],
         });
-        AddPages(files.Select(f => f.TryGetLocalPath()).OfType<string>());
+        await AddPagesAsync(files.Select(f => f.TryGetLocalPath()).OfType<string>());
     }
 
     [RelayCommand]
@@ -156,7 +157,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Title = "Choisir le dossier du chapitre",
             SuggestedStartLocation = await StartFolderAsync(),
         });
-        AddPages(folders.Select(f => f.TryGetLocalPath()).OfType<string>());
+        await AddPagesAsync(folders.Select(f => f.TryGetLocalPath()).OfType<string>());
     }
 
     private async Task<IStorageFolder?> StartFolderAsync() =>
@@ -171,17 +172,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SaveSettingsQuietly();
     }
 
-    private void AddPages(IEnumerable<string> paths)
+    /// <summary>
+    /// Ajoute des images. S'il y en a plusieurs, propose de les traiter comme une seule image mise bout à bout :
+    /// une bulle coupée entre deux images est alors détectée en entier. L'export recoupe aux mêmes endroits.
+    /// </summary>
+    private async Task AddPagesAsync(IEnumerable<string> paths)
     {
         try
         {
             var list = paths.ToList();
             if (list.Count > 0) RememberFolder(list[0]);
-            foreach (var file in TranslationPipeline.ExpandInputs(list))
-                Pages.Add(new PageViewModel(new PageDocument { ImagePath = file }));
+            var files = TranslationPipeline.ExpandInputs(list);
+            var merge = files.Count > 1 && await ChoiceDialog.AskAsync(_window, "Plusieurs images",
+                $"{files.Count} images chargées. Faut-il les traiter comme une seule image ?\n\n" +
+                "Oui : elles sont mises bout à bout, l'une sous l'autre dans l'ordre, et la détection se fait sur " +
+                "l'ensemble (utile quand le texte d'une bulle continue sur l'image suivante). À l'export, l'image " +
+                "est recoupée aux mêmes endroits, avec les noms d'origine.",
+                "Une seule image", "Image par image") == true;
+
+            if (merge)
+            {
+                StatusText = $"Assemblage de {files.Count} images…";
+                var output = Path.Combine(AppSettings.UserDirectory, "fusions", PageStitcher.DefaultName(files));
+                var doc = await Task.Run(() => PageStitcher.Stitch(files, output));
+                var page = new PageViewModel(doc);
+                Pages.Add(page);
+                SelectedPage = page;
+                StatusText = $"{files.Count} images assemblées en une seule ({doc.Width} × {doc.Height} px). Cliquez sur « ① Analyser ».";
+            }
+            else
+            {
+                foreach (var file in files)
+                    Pages.Add(new PageViewModel(new PageDocument { ImagePath = file }));
+                SelectedPage ??= Pages.FirstOrDefault();
+                StatusText = $"{Pages.Count} page(s) chargée(s). Cliquez sur « ① Analyser ».";
+            }
             OnPropertyChanged(nameof(HasPages));
-            SelectedPage ??= Pages.FirstOrDefault();
-            StatusText = $"{Pages.Count} page(s) chargée(s). Cliquez sur « ① Analyser ».";
         }
         catch (Exception ex) { StatusText = ex.Message; }
     }
@@ -263,6 +289,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var pipeline = Pipeline;
         var doc = await Task.Run(() => pipeline.Analyze(page.Model.ImagePath));
+        doc.Parts = page.Model.Parts; // page fusionnée : garder les images d'origine pour l'export
         page.Replace(doc);
         page.Analyzed = true;
         page.RefreshStatus();
@@ -465,13 +492,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } output) return;
         var pipeline = Pipeline;
         var pages = Pages.Where(p => p.Analyzed).ToList();
-        await Task.Run(() =>
-        {
-            foreach (var page in pages)
-                pipeline.RenderToFile(page.Model, Path.Combine(output, Path.GetFileNameWithoutExtension(page.Model.ImagePath) + ".png"));
-        });
+        var count = await Task.Run(() => pages.Sum(page => pipeline.Export(page.Model, output).Count));
         var pending = pages.Sum(p => p.Model.Bubbles.Count(b => !b.Skip && !b.Validated));
-        StatusText = $"{pages.Count} page(s) exportée(s) dans {output}."
+        StatusText = $"{count} image(s) exportée(s) dans {output}."
                      + (pending > 0 ? $" Attention : {pending} bulle(s) non validée(s) sont restées en anglais." : "");
     });
 

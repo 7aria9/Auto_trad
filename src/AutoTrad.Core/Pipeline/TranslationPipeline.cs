@@ -225,6 +225,33 @@ public sealed class TranslationPipeline(
         File.WriteAllBytes(outputPath, RenderPng(page, onlyValidated));
     }
 
+    /// <summary>
+    /// Exporte une page dans un dossier. Page fusionnée : recoupée en images aux noms et tailles d'origine
+    /// (01.png, 02.png…). Image seule : nom d'origine en .png. Retourne les fichiers écrits.
+    /// </summary>
+    public List<string> Export(PageDocument page, string outputFolder, bool onlyValidated = true)
+    {
+        Directory.CreateDirectory(outputFolder);
+        var png = RenderPng(page, onlyValidated);
+        var written = new List<string>();
+        if (page.Parts is { Count: > 0 })
+        {
+            foreach (var (part, data) in PageStitcher.Split(page, png))
+            {
+                var file = Path.Combine(outputFolder, Path.GetFileNameWithoutExtension(part.ImagePath) + ".png");
+                File.WriteAllBytes(file, data);
+                written.Add(file);
+            }
+        }
+        else
+        {
+            var file = Path.Combine(outputFolder, Path.GetFileNameWithoutExtension(page.ImagePath) + ".png");
+            File.WriteAllBytes(file, png);
+            written.Add(file);
+        }
+        return written;
+    }
+
     /// <summary>Liste les images d'un dossier (ou le fichier seul), triées dans l'ordre naturel des chapitres.</summary>
     public static List<string> ExpandInputs(IEnumerable<string> inputs)
     {

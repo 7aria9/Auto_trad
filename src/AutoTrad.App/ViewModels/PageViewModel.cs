@@ -14,7 +14,9 @@ public sealed partial class PageViewModel : ObservableObject
     }
 
     public PageDocument Model { get; private set; }
-    public string Name => Path.GetFileName(Model.ImagePath);
+    public string Name => Model.Parts is { Count: > 1 } parts
+        ? $"{Path.GetFileName(parts[0].ImagePath)} → {Path.GetFileName(parts[^1].ImagePath)} ({parts.Count} images)"
+        : Path.GetFileName(Model.ImagePath);
     public ObservableCollection<BubbleViewModel> Bubbles { get; } = new();
 
     [ObservableProperty] private bool _analyzed;

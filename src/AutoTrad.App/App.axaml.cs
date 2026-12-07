@@ -17,8 +17,10 @@ public partial class App : Application
             var window = new MainWindow();
             var vm = new MainViewModel(window);
             window.DataContext = vm;
-            vm.OpenFromArgs(desktop.Args ?? []);
             desktop.MainWindow = window;
+            // Après l'affichage : l'ouverture peut poser une question (plusieurs images → une seule ?).
+            var args = desktop.Args ?? [];
+            window.Opened += (_, _) => vm.OpenFromArgs(args);
         }
         base.OnFrameworkInitializationCompleted();
     }
