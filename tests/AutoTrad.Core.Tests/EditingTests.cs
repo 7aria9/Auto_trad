@@ -45,6 +45,24 @@ public class EditingTests
         page.Bubbles.Add(drawn);
         pipeline.Reread(page, [drawn]);
         Assert.Equal("", drawn.SourceText);
+        Assert.False(drawn.Edited);
+    }
+
+    [Fact]
+    public void Reread_RemovesFramesOutsideTheImage_SoTranslationIsNeverBlocked()
+    {
+        using var pipeline = NewPipeline(new CountingOcr(), new EchoTranslator());
+        var page = pipeline.Analyze(PagePath);
+        var count = page.Bubbles.Count;
+        var outside = new Bubble { Bounds = new Box(page.Width + 50, 100, 120, 80), Edited = true };
+        var sliver = new Bubble { Bounds = new Box(page.Width - 4, 100, 120, 80), Edited = true };
+        page.Bubbles.AddRange([outside, sliver]);
+
+        pipeline.Reread(page, [outside, sliver]);
+
+        Assert.Equal(count, page.Bubbles.Count);
+        Assert.DoesNotContain(page.Bubbles, b => b.Edited);
+        Assert.Equal(Enumerable.Range(1, count), page.Bubbles.Select(b => b.Index));
     }
 
     [Fact]

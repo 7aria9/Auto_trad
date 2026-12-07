@@ -59,14 +59,23 @@ public sealed class TranslationPipeline(
         return page;
     }
 
-    /// <summary>Relit le texte de bulles dont le cadre a été corrigé à la main.</summary>
+    /// <summary>
+    /// Relit le texte de bulles dont le cadre a été corrigé à la main. Les cadres vides ou minuscules
+    /// (sortis de l'image, par exemple) sont retirés de la page. Après l'appel, aucune de ces bulles
+    /// n'est plus marquée « modifiée ».
+    /// </summary>
     public void Reread(PageDocument page, IEnumerable<Bubble> bubbles)
     {
         using var image = LoadImage(page.ImagePath);
-        foreach (var bubble in bubbles)
+        var removed = new List<Bubble>();
+        foreach (var bubble in bubbles.ToList())
         {
             bubble.Bounds = bubble.Bounds.Clamp(image.Width, image.Height);
-            if (bubble.Bounds.Area == 0) continue;
+            if (bubble.Bounds.Width < MinBubbleSize || bubble.Bounds.Height < MinBubbleSize)
+            {
+                removed.Add(bubble);
+                continue;
+            }
             using var shape = BubbleShape.Analyze(image, bubble.Bounds);
             using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
             var text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
@@ -81,8 +90,16 @@ public sealed class TranslationPipeline(
             }
             bubble.Edited = false;
         }
+        if (removed.Count > 0)
+        {
+            page.Bubbles.RemoveAll(removed.Contains);
+            page.Renumber();
+        }
         TextStyleDetector.Classify(page.Bubbles);
     }
+
+    /// <summary>Taille minimale (px) d'un cadre de bulle.</summary>
+    public const int MinBubbleSize = 12;
 
     /// <summary>Une page a-t-elle des bulles encore sans traduction ?</summary>
     public static bool NeedsTranslation(PageDocument page) =>

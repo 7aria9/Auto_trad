@@ -269,12 +269,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task TranslateAllAsync() => RunBusyAsync(async () =>
     {
-        var pending = Pages.Where(p => p.Analyzed && p.Model.Bubbles.Any(b => b.Edited && !b.Skip)).ToList();
-        if (pending.Count > 0)
-        {
-            StatusText = "Des cadres modifiés n'ont pas été relus : cliquez d'abord sur « Relire le texte ».";
-            return;
-        }
+        // Cadres modifiés pas encore relus : on les relit d'abord (gratuit), pour traduire le bon texte.
+        if (EditedBubbles().Count > 0) await RereadEditedAsync();
         var todo = Pages.Where(p => p.Analyzed && TranslationPipeline.NeedsTranslation(p.Model)).ToList();
         if (todo.Count == 0)
         {
@@ -392,26 +388,50 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = $"{selected.Count} bulles fusionnées. Cliquez sur « Relire le texte ».";
     }
 
-    /// <summary>Relit le texte des bulles sélectionnées, ou de toutes les bulles modifiées de la page.</summary>
+    /// <summary>Relit toutes les bulles modifiées (toutes pages), ou à défaut les bulles sélectionnées.</summary>
     [RelayCommand]
     private Task RereadAsync() => RunBusyAsync(async () =>
     {
+        if (EditedBubbles().Count > 0) { await RereadEditedAsync(); return; }
         var page = SelectedPage;
-        if (page is null) return;
-        var targets = SelectedBubbles.Where(b => b.Edited).ToList();
-        if (targets.Count == 0) targets = page.Bubbles.Where(b => b.Edited).ToList();
-        if (targets.Count == 0) targets = SelectedBubbles.ToList();
-        if (targets.Count == 0) { StatusText = "Aucune bulle modifiée à relire. Sélectionnez une bulle pour la relire."; return; }
-
-        StatusText = $"Lecture de {targets.Count} bulle(s)…";
-        var pipeline = Pipeline;
-        var models = targets.Select(t => t.Model).ToList();
-        await Task.Run(() => pipeline.Reread(page.Model, models));
-        foreach (var t in targets) t.Refresh();
-        page.RefreshStatus();
-        var empty = targets.Count(t => string.IsNullOrWhiteSpace(t.SourceText));
-        StatusText = $"{targets.Count} bulle(s) relue(s)." + (empty > 0 ? $" {empty} sans texte lisible : vérifiez le cadre ou saisissez le texte." : "");
+        var selected = SelectedBubbles.ToList();
+        if (page is null || selected.Count == 0)
+        {
+            StatusText = "Aucune bulle modifiée à relire. Sélectionnez une bulle pour la relire.";
+            return;
+        }
+        await RereadAsync(new[] { (page, selected) });
     });
+
+    private List<(PageViewModel Page, List<BubbleViewModel> Bubbles)> EditedBubbles() =>
+        Pages.Where(p => p.Analyzed)
+            .Select(p => (Page: p, Bubbles: p.Bubbles.Where(b => b.Edited).ToList()))
+            .Where(x => x.Bubbles.Count > 0)
+            .ToList();
+
+    private Task RereadEditedAsync() => RereadAsync(EditedBubbles());
+
+    private async Task RereadAsync(IEnumerable<(PageViewModel Page, List<BubbleViewModel> Bubbles)> work)
+    {
+        var pipeline = Pipeline;
+        int total = 0, empty = 0, removed = 0;
+        foreach (var (page, targets) in work.ToList())
+        {
+            StatusText = $"Lecture de {targets.Count} bulle(s) sur {page.Name}…";
+            var models = targets.Select(t => t.Model).ToList();
+            var before = page.Model.Bubbles.Count;
+            await Task.Run(() => pipeline.Reread(page.Model, models));
+            removed += before - page.Model.Bubbles.Count;
+            total += targets.Count;
+            empty += models.Count(m => page.Model.Bubbles.Contains(m) && string.IsNullOrWhiteSpace(m.SourceText));
+            page.Reload();
+            page.RefreshStatus();
+        }
+        StatusText = $"{total} bulle(s) relue(s)."
+                     + (removed > 0 ? $" {removed} cadre(s) trop petit(s) retiré(s)." : "")
+                     + (empty > 0 ? $" {empty} sans texte lisible : vérifiez le cadre ou saisissez le texte." : "");
+        if (ShowPreview) await RefreshImageAsync();
+    }
 
     [RelayCommand]
     private void ValidatePage()
