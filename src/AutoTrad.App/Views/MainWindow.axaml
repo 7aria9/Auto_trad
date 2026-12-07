@@ -5,6 +5,7 @@
         x:DataType="vm:MainViewModel"
         Title="AutoTrad — traduction de manhwa"
         Width="1400" Height="900" MinWidth="900" MinHeight="600"
+        Icon="avares://AutoTrad/Assets/autotrad.ico"
         WindowStartupLocation="CenterScreen">
 
   <Window.KeyBindings>

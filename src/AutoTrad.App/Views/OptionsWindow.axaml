@@ -5,6 +5,7 @@
         x:DataType="vm:OptionsViewModel"
         Title="Options"
         Width="680" Height="620" MinWidth="560" MinHeight="480"
+        Icon="avares://AutoTrad/Assets/autotrad.ico"
         WindowStartupLocation="CenterOwner"
         CanResize="True" ShowInTaskbar="False">
 
