@@ -150,6 +150,37 @@ public class RotationTests
     }
 
     [Fact]
+    public void Reread_WorksOnVeryTallStitchedPages()
+    {
+        // Pages fusionnées : plus de 32 767 px de haut, au-delà de la limite de WarpAffine sur l'image entière.
+        var path = MakePage(out var small);
+        try
+        {
+            using var tall = new Mat(new Size(600, 40000), MatType.CV_8UC3, new Scalar(90, 140, 190));
+            const int offset = 36000;
+            using (var slot = new Mat(tall, new Rect(0, offset, 600, 500))) small.CopyTo(slot);
+            tall.SaveImage(path);
+
+            var ocr = new CapturingOcr();
+            using var pipeline = NewPipeline(ocr);
+            var doc = new PageDocument { ImagePath = path, Width = 600, Height = 40000 };
+            var bubble = new Bubble { Bounds = Frame with { Y = Frame.Y + offset }, Angle = Slant, Kind = BubbleKind.Bubble, Edited = true };
+            doc.Bubbles.Add(bubble);
+            pipeline.Reread(doc, [bubble]);
+            Assert.True(ocr.LastTextBox.Width > 200 && ocr.LastTextBox.Height < 50, $"{ocr.LastTextBox}");
+
+            bubble.TranslatedText = "PENCHÉ";
+            bubble.Validated = true;
+            Assert.NotEmpty(pipeline.RenderPng(doc));
+        }
+        finally
+        {
+            small.Dispose();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Angle_IsSavedWithTheProject()
     {
         var file = Path.Combine(Path.GetTempPath(), $"autotrad-rot-{Guid.NewGuid():N}.json");
