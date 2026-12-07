@@ -363,8 +363,15 @@
                        FontWeight="SemiBold" Margin="0,0,6,0" />
           </StackPanel>
         </Border>
-        <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="90" Margin="0,0,12,0"
+        <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" IsVisible="{Binding ShowBusySpinner}" Width="90" Margin="0,0,12,0"
                      VerticalAlignment="Center" />
+        <!-- Aperçu ou export en cours : avancement bulle par bulle, annulable. -->
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowProgress}" Margin="0,0,12,0">
+          <ProgressBar Minimum="0" Maximum="1" Value="{Binding ProgressValue}" Width="160" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding ProgressText}" VerticalAlignment="Center" FontWeight="SemiBold" />
+          <Button Content="Annuler" Command="{Binding CancelRenderCommand}" Padding="10,2" VerticalAlignment="Center"
+                  ToolTip.Tip="Arrête le calcul (après la bulle en cours)" />
+        </StackPanel>
         <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes="muted" />
       </DockPanel>
     </Border>

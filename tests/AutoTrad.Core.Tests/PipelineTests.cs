@@ -132,4 +132,53 @@ public class PipelineTests
         public Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions o, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<string>>(texts.Select(t => "FR: " + t).ToList());
     }
+
+    private sealed class CountingEraser : ITextEraser
+    {
+        private readonly OpenCvTextEraser _inner = new();
+        public int Calls;
+        public void Erase(Mat image, BubbleShape shape) { Interlocked.Increment(ref Calls); _inner.Erase(image, shape); }
+    }
+
+    private sealed class SyncProgress(List<RenderProgress> list) : IProgress<RenderProgress>
+    {
+        public void Report(RenderProgress value) => list.Add(value);
+    }
+
+    [Fact]
+    public async Task Rendu_suivi_bulle_par_bulle_annulable_et_effacement_garde_en_memoire()
+    {
+        var dir = Directory.CreateTempSubdirectory("autotrad");
+        var input = Path.Combine(dir.FullName, "page.png");
+        using (var img = SyntheticPage.Create()) img.SaveImage(input);
+        var eraser = new CountingEraser();
+        using var pipeline = new TranslationPipeline(new ContourBubbleDetector(), new FakeOcr(), new FakeTranslator(), eraser, new TextRenderer());
+        var page = pipeline.Analyze(input);
+        await pipeline.TranslateAsync(page, new TranslationOptions());
+
+        var steps = new List<RenderProgress>();
+        var first = pipeline.RenderPng(page, onlyValidated: false, new SyncProgress(steps));
+        Assert.Equal(2, eraser.Calls);
+        Assert.Equal(["Effacement bulle 1/2", "Effacement bulle 2/2", "Écriture des traductions"], steps.Select(p => p.Step));
+        Assert.Equal(1.0, steps[^1].Fraction);
+
+        // Nouvelle traduction : l'effacement n'est pas refait, et le résultat est le même qu'un rendu complet.
+        page.Bubbles[0].TranslatedText = "AUTRE TEXTE";
+        var second = pipeline.RenderPng(page, onlyValidated: false);
+        Assert.Equal(2, eraser.Calls);
+        using var fresh = new TranslationPipeline(new ContourBubbleDetector(), new FakeOcr(), new FakeTranslator(), new OpenCvTextEraser(), new TextRenderer());
+        using (var a = Cv2.ImDecode(second, ImreadModes.Color))
+        using (var b = Cv2.ImDecode(fresh.RenderPng(page, onlyValidated: false), ImreadModes.Color))
+            Assert.Equal(0, Cv2.Norm(a, b, NormTypes.L1));
+
+        // Cadre déplacé : cette bulle est effacée à nouveau.
+        page.Bubbles[1].Bounds = page.Bubbles[1].Bounds with { X = page.Bubbles[1].Bounds.X - 2 };
+        pipeline.RenderPng(page, onlyValidated: false);
+        Assert.Equal(3, eraser.Calls);
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => pipeline.RenderPng(page, onlyValidated: false, cancellationToken: cts.Token));
+        Assert.Throws<OperationCanceledException>(() => pipeline.Export(page, dir.FullName, cancellationToken: cts.Token));
+    }
 }
