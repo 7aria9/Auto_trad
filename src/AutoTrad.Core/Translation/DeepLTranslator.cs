@@ -22,7 +22,16 @@ public sealed class DeepLTranslator : ITranslator
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("DeepL-Auth-Key", apiKey);
     }
 
-    public async Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default)
+    public Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default) =>
+        TranslateWithContextAsync(texts, texts, options, ct);
+
+    /// <summary>Une seule bulle : le reste de la page est passé à DeepL comme contexte (non facturé).</summary>
+    public async Task<string> TranslateOneAsync(IReadOnlyList<string> texts, IReadOnlyList<string> translations, int index,
+                                                TranslationOptions options, CancellationToken ct = default) =>
+        (await TranslateWithContextAsync([texts[index]], texts, options, ct))[0];
+
+    private async Task<IReadOnlyList<string>> TranslateWithContextAsync(IReadOnlyList<string> texts, IReadOnlyList<string> context,
+                                                                       TranslationOptions options, CancellationToken ct)
     {
         if (texts.Count == 0) return Array.Empty<string>();
         // DeepL traduit mieux en casse normale qu'en MAJUSCULES.
@@ -33,7 +42,7 @@ public sealed class DeepLTranslator : ITranslator
             ["source_lang"] = options.SourceLanguage.ToUpperInvariant(),
             ["target_lang"] = options.TargetLanguage.ToUpperInvariant(),
             ["formality"] = "prefer_less",
-            ["context"] = string.Join("\n", prepared),
+            ["context"] = string.Join("\n", context.Select(SentenceCase)),
         };
         using var resp = await _http.PostAsJsonAsync("/v2/translate", body, ct);
         resp.EnsureSuccessStatusCode();

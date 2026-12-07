@@ -30,23 +30,30 @@ public sealed class ClaudeTranslator : ITranslator
     public async Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default)
     {
         if (texts.Count == 0) return Array.Empty<string>();
+        return LlmPrompt.ParseTranslations(await AskAsync(LlmPrompt.System(options), LlmPrompt.User(texts), ct), texts.Count);
+    }
 
+    public async Task<string> TranslateOneAsync(IReadOnlyList<string> texts, IReadOnlyList<string> translations, int index,
+                                                TranslationOptions options, CancellationToken ct = default) =>
+        LlmPrompt.ParseTranslations(await AskAsync(LlmPrompt.SystemOne(options), LlmPrompt.UserOne(texts, translations, index), ct), 1)[0];
+
+    private async Task<string> AskAsync(string system, string user, CancellationToken ct)
+    {
         var response = await _client.Beta.Messages.Create(new MessageCreateParams
         {
             Model = _model,
             MaxTokens = 16000,
-            System = LlmPrompt.System(options),
+            System = system,
             OutputConfig = new BetaOutputConfig { Effort = _effort },
             // Si une requête est refusée par les filtres de sécurité, l'API la relance sur un modèle de repli.
             Betas = ["server-side-fallback-2026-07-01"],
             Fallbacks = new Default(),
-            Messages = [new BetaUserMessageParam { Content = LlmPrompt.User(texts) }],
+            Messages = [new BetaUserMessageParam { Content = user }],
         }, ct);
 
         if (response.StopReason == "refusal")
             throw new InvalidOperationException("Claude a refusé de traduire cette page.");
 
-        var text = string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
-        return LlmPrompt.ParseTranslations(text, texts.Count);
+        return string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
     }
 }

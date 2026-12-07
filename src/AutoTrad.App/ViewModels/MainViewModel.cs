@@ -383,6 +383,40 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = "Traduction terminée.";
     });
 
+    /// <summary>
+    /// Bouton de la fiche : traduit cette seule bulle (texte corrigé après la traduction, bulle oubliée),
+    /// avec le moteur choisi et le reste de la page en contexte. Les autres bulles ne changent pas.
+    /// </summary>
+    [RelayCommand]
+    private Task TranslateBubbleAsync(BubbleViewModel? bubble) => RunBusyAsync(async () =>
+    {
+        var page = Pages.FirstOrDefault(p => bubble is not null && p.Bubbles.Contains(bubble));
+        if (bubble is null || page is null) return;
+        var model = bubble.Model;
+        // Cadre modifié pas encore relu : on le relit d'abord (gratuit), pour traduire le bon texte.
+        if (model.Edited)
+        {
+            await RereadAsync(new[] { (page, new List<BubbleViewModel> { bubble }) });
+            if (!page.Model.Bubbles.Contains(model)) return; // cadre trop petit, retiré à la relecture
+        }
+        if (string.IsNullOrWhiteSpace(model.SourceText))
+        {
+            StatusText = $"Bulle {model.Index} : pas de texte d'origine. Vérifiez le cadre ou saisissez le texte, puis recommencez.";
+            return;
+        }
+        StatusText = $"Traduction de la bulle {model.Index} avec {Pipeline.Translator.Name}…";
+        var done = await Pipeline.TranslateBubbleAsync(page.Model, model, _settings.Translation);
+        // La relecture a pu reconstruire la liste : on retrouve la fiche à jour de la bulle.
+        var vm = page.Bubbles.FirstOrDefault(b => b.Model == model);
+        vm?.Refresh();
+        page.RefreshStatus();
+        if (page == SelectedPage && vm is not null) SelectBubble(vm, additive: false);
+        StatusText = done
+            ? $"Bulle {model.Index} traduite. Relisez-la puis cochez « Validée »."
+            : $"Le moteur {Pipeline.Translator.Name} ne propose pas de traduction : saisissez-la à la main.";
+        if (done && ShowPreview && page == SelectedPage) await RefreshImageAsync();
+    });
+
     // ---------- Correction des cadres ----------
 
     [ObservableProperty] private bool _drawMode;

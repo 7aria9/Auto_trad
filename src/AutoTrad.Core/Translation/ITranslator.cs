@@ -34,6 +34,16 @@ public interface ITranslator
     /// pour que le moteur garde le contexte du dialogue. Retourne autant de lignes qu'en entrée.
     /// </summary>
     Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default);
+
+    /// <summary>
+    /// Traduit une seule bulle de la page (<paramref name="index"/>), les autres servant de contexte :
+    /// <paramref name="texts"/> = textes d'origine de la page dans l'ordre de lecture,
+    /// <paramref name="translations"/> = traductions actuelles (vides si absentes), pour rester cohérent avec elles.
+    /// Par défaut, le moteur ne reçoit que la bulle elle-même.
+    /// </summary>
+    async Task<string> TranslateOneAsync(IReadOnlyList<string> texts, IReadOnlyList<string> translations, int index,
+                                         TranslationOptions options, CancellationToken ct = default) =>
+        (await TranslateAsync([texts[index]], options, ct))[0];
 }
 
 /// <summary>Ne traduit rien : utile pour tester le pipeline ou saisir les traductions à la main.</summary>

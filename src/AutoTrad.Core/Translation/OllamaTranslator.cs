@@ -24,6 +24,15 @@ public sealed class OllamaTranslator : ITranslator
     public async Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, TranslationOptions options, CancellationToken ct = default)
     {
         if (texts.Count == 0) return Array.Empty<string>();
+        return LlmPrompt.ParseTranslations(await AskAsync(LlmPrompt.System(options), LlmPrompt.User(texts), ct), texts.Count);
+    }
+
+    public async Task<string> TranslateOneAsync(IReadOnlyList<string> texts, IReadOnlyList<string> translations, int index,
+                                                TranslationOptions options, CancellationToken ct = default) =>
+        LlmPrompt.ParseTranslations(await AskAsync(LlmPrompt.SystemOne(options), LlmPrompt.UserOne(texts, translations, index), ct), 1)[0];
+
+    private async Task<string> AskAsync(string system, string user, CancellationToken ct)
+    {
         var body = new
         {
             model = _model,
@@ -31,14 +40,13 @@ public sealed class OllamaTranslator : ITranslator
             format = "json",
             messages = new[]
             {
-                new { role = "system", content = LlmPrompt.System(options) },
-                new { role = "user", content = LlmPrompt.User(texts) },
+                new { role = "system", content = system },
+                new { role = "user", content = user },
             },
         };
         using var resp = await _http.PostAsJsonAsync("/api/chat", body, ct);
         resp.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
-        var content = doc.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "";
-        return LlmPrompt.ParseTranslations(content, texts.Count);
+        return doc.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "";
     }
 }
