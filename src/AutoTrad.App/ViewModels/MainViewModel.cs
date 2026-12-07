@@ -47,7 +47,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _translator;
     [ObservableProperty] private string _targetLanguage;
     [ObservableProperty] private double _zoom = 1.0;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIdle))] private bool _isBusy;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIdle), nameof(ShowBusySpinner))] private bool _isBusy;
+    /// <summary>Rendu en cours (aperçu ou export) : barre d'avancement, texte et bouton Annuler.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowBusySpinner))] private bool _showProgress;
+    [ObservableProperty] private double _progressValue;
+    [ObservableProperty] private string _progressText = "";
+    public bool ShowBusySpinner => IsBusy && !ShowProgress;
+
+    private CancellationTokenSource? _previewCts;
+    private CancellationTokenSource? _exportCts;
     [ObservableProperty] private string _statusText = "Ouvrez des images ou un dossier de chapitre pour commencer.";
 
     public bool IsIdle => !IsBusy;
@@ -540,26 +548,93 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } output) return;
         var pipeline = Pipeline;
         var pages = Pages.Where(p => p.Analyzed).ToList();
-        var count = await Task.Run(() => pages.Sum(page => pipeline.Export(page.Model, output).Count));
+        using var cts = new CancellationTokenSource();
+        _exportCts = cts;
+        var count = 0;
+        try
+        {
+            for (var i = 0; i < pages.Count; i++)
+            {
+                var index = i;
+                var prefix = pages.Count > 1 ? $"Export page {i + 1}/{pages.Count} : " : "Export : ";
+                var progress = new Progress<RenderProgress>(p => ShowRenderProgress(prefix + p.Step, (index + p.Fraction) / pages.Count));
+                ShowRenderProgress(prefix + "préparation…", (double)i / pages.Count);
+                var page = pages[i].Model;
+                count += (await Task.Run(() => pipeline.Export(page, output, progress: progress, cancellationToken: cts.Token))).Count;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = $"Export annulé ({count} image(s) déjà écrite(s) dans {output}).";
+            return;
+        }
+        finally
+        {
+            _exportCts = null;
+            HideRenderProgress();
+        }
         var pending = pages.Sum(p => p.Model.Bubbles.Count(b => !b.Skip && !b.Validated));
         StatusText = $"{count} image(s) exportée(s) dans {output}."
                      + (pending > 0 ? $" Attention : {pending} bulle(s) non validée(s) sont restées en anglais." : "");
     });
+
+    /// <summary>Arrête l'aperçu ou l'export en cours (entre deux bulles).</summary>
+    [RelayCommand]
+    private void CancelRender()
+    {
+        _exportCts?.Cancel();
+        if (_previewCts is { } preview)
+        {
+            preview.Cancel();
+            // Sans cela, l'aperçu serait relancé à la prochaine retouche : on revient à l'image d'origine.
+            ShowPreview = false;
+            StatusText = "Aperçu annulé : l'image d'origine est affichée. Relancez l'aperçu avec F6.";
+        }
+    }
+
+    private void ShowRenderProgress(string text, double value)
+    {
+        ProgressText = text;
+        ProgressValue = value;
+        ShowProgress = true;
+    }
+
+    private void HideRenderProgress()
+    {
+        if (_previewCts is not null || _exportCts is not null) return;
+        ShowProgress = false;
+        ProgressValue = 0;
+        ProgressText = "";
+    }
 
     // ---------- Affichage ----------
 
     private async Task RefreshImageAsync()
     {
         var page = SelectedPage;
+        // Un nouvel affichage remplace l'aperçu en cours de calcul.
+        _previewCts?.Cancel();
+        _previewCts = null;
+        HideRenderProgress();
         if (page is null) { DisplayedImage = null; return; }
+        CancellationTokenSource? cts = null;
         try
         {
             Bitmap bitmap;
             if (ShowPreview && page.Analyzed)
             {
                 var pipeline = Pipeline;
+                cts = new CancellationTokenSource();
+                _previewCts = cts;
+                var token = cts.Token;
+                ShowRenderProgress("Aperçu : préparation…", 0);
+                var progress = new Progress<RenderProgress>(p =>
+                {
+                    if (_previewCts == cts) ShowRenderProgress("Aperçu : " + p.Step, p.Fraction);
+                });
                 // L'aperçu montre aussi les bulles non validées, pour juger du rendu avant de valider.
-                var png = await Task.Run(() => pipeline.RenderPng(page.Model, onlyValidated: false));
+                var png = await Task.Run(() => pipeline.RenderPng(page.Model, onlyValidated: false, progress, token), token);
+                if (_previewCts != cts) return; // remplacé par un affichage plus récent
                 bitmap = new Bitmap(new MemoryStream(png));
             }
             else
@@ -570,7 +645,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             DisplayedImage = bitmap;
             old?.Dispose();
         }
+        catch (OperationCanceledException) { /* annulé, ou remplacé par un affichage plus récent */ }
         catch (Exception ex) { StatusText = "Affichage impossible : " + ex.GetBaseException().Message; }
+        finally
+        {
+            if (cts is not null && _previewCts == cts)
+            {
+                _previewCts = null;
+                HideRenderProgress();
+            }
+            cts?.Dispose();
+        }
     }
 
     private async Task RunBusyAsync(Func<Task> action)

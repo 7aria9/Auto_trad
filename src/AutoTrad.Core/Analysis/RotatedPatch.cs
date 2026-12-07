@@ -132,6 +132,17 @@ public sealed class RotatedPatch : IDisposable
         warped.CopyTo(region, warpedMask);
     }
 
+    /// <summary>Zone de l'image recouverte par la vignette (là où <see cref="PasteChanges"/> peut écrire), dans l'image.</summary>
+    public Box ImageArea(int imageWidth, int imageHeight)
+    {
+        var corners = new[] { ToImage(0, 0), ToImage(Image.Width, 0), ToImage(0, Image.Height), ToImage(Image.Width, Image.Height) };
+        var x0 = Math.Clamp((int)Math.Floor(corners.Min(p => p.X)), 0, imageWidth - 1);
+        var y0 = Math.Clamp((int)Math.Floor(corners.Min(p => p.Y)), 0, imageHeight - 1);
+        var x1 = Math.Clamp((int)Math.Ceiling(corners.Max(p => p.X)), x0 + 1, imageWidth);
+        var y1 = Math.Clamp((int)Math.Ceiling(corners.Max(p => p.Y)), y0 + 1, imageHeight);
+        return new Box(x0, y0, x1 - x0, y1 - y0);
+    }
+
     /// <summary>Les quatre coins du cadre pivoté, dans l'image (haut-gauche, haut-droit, bas-droit, bas-gauche).</summary>
     public static Point2d[] Corners(Box frame, double angle)
     {

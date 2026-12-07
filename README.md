@@ -13,7 +13,7 @@ le texte d'origine et écrit la traduction à sa place.
 | Détection des bulles | Modèle YOLO ONNX (optionnel) via ONNX Runtime, sinon détection par contours OpenCV | Oui |
 | OCR (anglais) | **PaddleOCR** (PP-OCRv6, via ONNX Runtime) par défaut, Tesseract 5 en secours, ou **Claude (vision)** en option | PaddleOCR et Tesseract : oui. Claude : API |
 | Traduction | **Claude** (par défaut), **DeepL**, ou **Ollama** | Claude/DeepL : API. Ollama : 100 % local |
-| Effacement du texte | OpenCV (repeint du fond uni, sinon inpainting) | Oui |
+| Effacement du texte | Fond uni : repeint à la couleur du fond. Sinon **LaMa** (IA, par défaut) ou inpainting OpenCV | Oui |
 | Écriture de la traduction | SkiaSharp, taille de police ajustée à la bulle | Oui |
 
 ## Structure
@@ -23,7 +23,7 @@ src/AutoTrad.Core    Bibliothèque : tout le pipeline (réutilisable)
   Detection/         ContourBubbleDetector, YoloBubbleDetector (ONNX, découpe des longues bandes)
   Ocr/               PaddleOcrEngine, TesseractOcrEngine (+ OutlinedText), ClaudeVisionOcr, nettoyage du texte
   Translation/       ClaudeTranslator, DeepLTranslator, OllamaTranslator, ManualTranslator
-  Inpainting/        OpenCvTextEraser (efface sans toucher au contour de la bulle)
+  Inpainting/        LamaTextEraser (IA LaMa, fonds dessinés), OpenCvTextEraser (efface sans toucher au contour de la bulle)
   Rendering/         TextRenderer (retour à la ligne, taille auto, typographie française)
   Pipeline/          TranslationPipeline, AppSettings, PipelineFactory
 src/AutoTrad.App     Appli de bureau Avalonia (Windows / macOS / Linux) : relecture et validation
@@ -125,6 +125,7 @@ Tout se règle dans **Options** de l'appli. Ils sont enregistrés dans
 Le fichier `autotrad.settings.json` livré à côté de l'exe ne sert que de valeurs par défaut.
 La ligne de commande lit les mêmes réglages.
 
+- `Eraser` : `lama` (défaut, redessine le fond sous les lettres) ou `opencv` (instantané, flou sur les fonds non unis).
 - `Translator`, `ClaudeModel` (défaut `claude-opus-5-5`), `ClaudeEffort`, `OllamaModel`…
 - `Translation.Glossary` : noms de personnages, techniques, guildes… toujours traduits pareil.
   Exemple : `{ "Hunter": "Chasseur", "Gate": "Portail" }`.
@@ -187,5 +188,4 @@ reproduit les cas difficiles : bulles qui se chevauchent, marge blanche entre de
 
 ## Pistes suivantes
 
-- Inpainting LaMa (ONNX) pour les bulles sur fond dessiné.
 - Détection locale (sans Claude) du texte hors bulle avec un modèle de détection de texte.

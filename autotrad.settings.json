@@ -8,6 +8,8 @@
   "OcrLanguage": "eng",
   "OcrEngine": "paddleocr",
   "PaddleModelPath": "models/paddleocr",
+  "Eraser": "lama",
+  "LamaModelPath": "models/lama",
   "SettingsVersion": 1,
   "BubbleModelPath": "models/bubbles.onnx",
   "DetectionConfidence": 0.35,

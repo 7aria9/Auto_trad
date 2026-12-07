@@ -200,13 +200,21 @@ public sealed class TranslationPipeline(
                 bubbles[i].TranslatedText = translations[i];
     }
 
-    /// <summary>Étape 4 : produit l'image finale (PNG) avec les traductions validées.</summary>
-    public byte[] RenderPng(PageDocument page, bool onlyValidated = true)
+    private readonly EraseCache _eraseCache = new();
+
+    /// <summary>
+    /// Étape 4 : produit l'image finale (PNG) avec les traductions validées.
+    /// <paramref name="progress"/> reçoit l'avancement bulle par bulle ; <paramref name="cancellationToken"/> arrête le rendu
+    /// entre deux bulles (<see cref="OperationCanceledException"/>).
+    /// </summary>
+    public byte[] RenderPng(PageDocument page, bool onlyValidated = true,
+        IProgress<RenderProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         using var image = LoadImage(page.ImagePath);
         var bubbles = page.Bubbles
             .Where(b => !b.Skip && !string.IsNullOrWhiteSpace(b.TranslatedText) && (b.Validated || !onlyValidated))
             .ToList();
+        var stamp = File.GetLastWriteTimeUtc(page.ImagePath).Ticks;
 
         // Cadres pivotés : vignettes redressées, extraites de l'image d'origine avant tout effacement.
         var patches = bubbles.Select(b => RotatedPatch.IsRotated(b.Angle) ? RotatedPatch.Extract(image, b.Bounds, b.Angle) : null).ToList();
@@ -221,13 +229,28 @@ public sealed class TranslationPipeline(
         {
             for (var i = 0; i < bubbles.Count; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(new RenderProgress($"Effacement bulle {i + 1}/{bubbles.Count}", i, bubbles.Count));
+                var b = bubbles[i];
+                var key = FormattableString.Invariant(
+                    $"{page.ImagePath}|{stamp}|{b.Bounds}|{b.Angle:R}|{b.Kind}|{b.TextChannel}");
+                if (_eraseCache.TryApply(key, image)) continue;
+
+                // Zone que l'effacement peut toucher, gardée avant pour ne mémoriser que ce qui change.
+                var touched = patches[i] is { } p ? p.ImageArea(image.Width, image.Height) : shapes[i].Bounds.Clamp(image.Width, image.Height);
+                var area = new Rect(touched.X, touched.Y, touched.Width, touched.Height);
+                if (area.Width <= 0 || area.Height <= 0) continue;
+                using var before = new Mat(image, area).Clone();
                 if (patches[i] is { } patch)
                 {
                     eraser.Erase(patch.Image, shapes[i]);
                     patch.PasteChanges(image);
                 }
                 else eraser.Erase(image, shapes[i]);
+                _eraseCache.Store(key, image, area, before);
             }
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(new RenderProgress("Écriture des traductions", bubbles.Count, bubbles.Count));
 
             using var bitmap = SKBitmap.Decode(image.ImEncode(".png"));
             using (var canvas = new SKCanvas(bitmap))
@@ -268,10 +291,12 @@ public sealed class TranslationPipeline(
     /// Exporte une page dans un dossier. Page fusionnée : recoupée en images aux noms et tailles d'origine
     /// (01.png, 02.png…). Image seule : nom d'origine en .png. Retourne les fichiers écrits.
     /// </summary>
-    public List<string> Export(PageDocument page, string outputFolder, bool onlyValidated = true)
+    public List<string> Export(PageDocument page, string outputFolder, bool onlyValidated = true,
+        IProgress<RenderProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(outputFolder);
-        var png = RenderPng(page, onlyValidated);
+        var png = RenderPng(page, onlyValidated, progress, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         var written = new List<string>();
         if (page.SourceArchive is { } archive && page.Parts is { Count: > 0 })
         {
@@ -319,6 +344,7 @@ public sealed class TranslationPipeline(
     {
         foreach (var part in new object[] { detector, ocr, Translator, eraser, renderer })
             (part as IDisposable)?.Dispose();
+        _eraseCache.Dispose();
     }
 
     internal static string NaturalKey(string name) =>

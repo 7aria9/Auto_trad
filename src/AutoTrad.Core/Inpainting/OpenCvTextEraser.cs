@@ -18,9 +18,7 @@ public sealed class OpenCvTextEraser : ITextEraser
         var b = shape.Bounds;
         using var roi = new Mat(image, new Rect(b.X, b.Y, b.Width, b.Height));
 
-        using var mask = shape.EraseMask?.Clone()
-                         ?? shape.TextMask.Dilate(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * Dilation + 1, 2 * Dilation + 1)));
-        Cv2.BitwiseAnd(mask, shape.Interior, mask);
+        using var mask = BuildMask(shape, Dilation);
         if (Cv2.CountNonZero(mask) == 0) return;
 
         if (shape.IsFreeText)
@@ -40,10 +38,22 @@ public sealed class OpenCvTextEraser : ITextEraser
     }
 
     /// <summary>
+    /// Masque des pixels à effacer, dans le repère de <see cref="BubbleShape.Bounds"/> : les lettres un peu élargies
+    /// (anticrénelage), jamais hors de l'intérieur de la bulle.
+    /// </summary>
+    internal static Mat BuildMask(BubbleShape shape, int dilation)
+    {
+        var mask = shape.EraseMask?.Clone()
+                   ?? shape.TextMask.Dilate(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * dilation + 1, 2 * dilation + 1)));
+        Cv2.BitwiseAnd(mask, shape.Interior, mask);
+        return mask;
+    }
+
+    /// <summary>
     /// Grandes lettres sur le dessin (titres) : l'inpainting à pleine résolution laisse des taches.
     /// On reconstruit le fond à basse résolution (dégradé lisse), puis on le fond dans l'image avec un bord adouci.
     /// </summary>
-    private static void EraseLarge(Mat roi, Mat mask)
+    internal static void EraseLarge(Mat roi, Mat mask)
     {
         const double f = 0.25;
         using var small = roi.Resize(new Size(), f, f, InterpolationFlags.Area);

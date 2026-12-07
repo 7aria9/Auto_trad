@@ -16,12 +16,12 @@ public class FreeTextTests
 {
     private static readonly string FontDir = Path.Combine(AppContext.BaseDirectory, "fonts");
     private static readonly SKColor Orange = new(244, 117, 24), Yellow = new(246, 200, 80), Brown = new(110, 50, 10);
-    private static readonly Box Title = new(60, 180, 680, 300);
+    internal static readonly Box Title = new(60, 180, 680, 300);
 
     /// <summary>Page de test : fond en dégradé avec lignes de vitesse, titre orange→jaune à contour brun.</summary>
-    private static string MakePage()
+    internal static string MakePage(bool withTitle = true)
     {
-        var path = Path.Combine(Path.GetTempPath(), "autotrad-free-text.png");
+        var path = Path.Combine(Path.GetTempPath(), withTitle ? "autotrad-free-text.png" : "autotrad-free-text-fond.png");
         using var bmp = new SKBitmap(800, 700);
         using (var c = new SKCanvas(bmp))
         {
@@ -32,15 +32,18 @@ public class FreeTextTests
             var rnd = new Random(3);
             for (var i = 0; i < 40; i++) { var x = rnd.Next(0, 800); c.DrawLine(x, 0, 400 + (x - 400) * 0.2f, 700, line); }
 
-            using var tf = SKTypeface.FromFile(Path.Combine(FontDir, "ComicNeue-Bold.otf"));
-            using var stroke = new SKPaint { Typeface = tf, TextSize = 110, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 12, Color = Brown, StrokeJoin = SKStrokeJoin.Round };
-            using var fill = new SKPaint { Typeface = tf, TextSize = 110, IsAntialias = true,
-                Shader = SKShader.CreateLinearGradient(new SKPoint(0, 230), new SKPoint(0, 440), [Orange, Yellow], SKShaderTileMode.Clamp) };
-            foreach (var (t, y) in new[] { ("HEAVEN'S", 310f), ("PATH", 440f) })
+            if (withTitle)
             {
-                var x = 400 - fill.MeasureText(t) / 2;
-                c.DrawText(t, x, y, stroke);
-                c.DrawText(t, x, y, fill);
+                using var tf = SKTypeface.FromFile(Path.Combine(FontDir, "ComicNeue-Bold.otf"));
+                using var stroke = new SKPaint { Typeface = tf, TextSize = 110, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 12, Color = Brown, StrokeJoin = SKStrokeJoin.Round };
+                using var fill = new SKPaint { Typeface = tf, TextSize = 110, IsAntialias = true,
+                    Shader = SKShader.CreateLinearGradient(new SKPoint(0, 230), new SKPoint(0, 440), [Orange, Yellow], SKShaderTileMode.Clamp) };
+                foreach (var (t, y) in new[] { ("HEAVEN'S", 310f), ("PATH", 440f) })
+                {
+                    var x = 400 - fill.MeasureText(t) / 2;
+                    c.DrawText(t, x, y, stroke);
+                    c.DrawText(t, x, y, fill);
+                }
             }
         }
         using (var f = File.Create(path)) bmp.Encode(f, SKEncodedImageFormat.Png, 100);
