@@ -56,8 +56,11 @@ public static class PageStitcher
     public static string DefaultName(IReadOnlyList<string> paths) =>
         $"{Path.GetFileNameWithoutExtension(paths[0])}-{Path.GetFileNameWithoutExtension(paths[^1])}_fusion.png";
 
-    /// <summary>Recoupe une image fusionnée (déjà traduite) en images aux dimensions et noms d'origine.</summary>
-    public static IEnumerable<(PagePart Part, byte[] Png)> Split(PageDocument page, byte[] mergedPng)
+    /// <summary>
+    /// Recoupe une image fusionnée (déjà traduite) en images aux dimensions et noms d'origine.
+    /// En PNG, ou avec <paramref name="keepFormat"/> dans le format de chaque image d'origine (JPEG, WebP…).
+    /// </summary>
+    public static IEnumerable<(PagePart Part, byte[] Data)> Split(PageDocument page, byte[] mergedPng, bool keepFormat = false)
     {
         if (page.Parts is not { Count: > 0 } parts) yield break;
         using var merged = Cv2.ImDecode(mergedPng, ImreadModes.Color);
@@ -70,7 +73,15 @@ public static class PageStitcher
             using var restored = slice.Width == part.OriginalWidth && slice.Height == part.OriginalHeight
                 ? slice.Clone()
                 : slice.Resize(new Size(part.OriginalWidth, part.OriginalHeight), 0, 0, InterpolationFlags.Cubic);
-            yield return (part, restored.ImEncode(".png"));
+            yield return (part, Encode(restored, keepFormat ? Path.GetExtension(part.EntryName ?? part.ImagePath) : ".png"));
         }
     }
+
+    private static byte[] Encode(Mat image, string extension) => extension.ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" => image.ImEncode(".jpg", new ImageEncodingParam(ImwriteFlags.JpegQuality, 95)),
+        ".webp" => image.ImEncode(".webp", new ImageEncodingParam(ImwriteFlags.WebPQuality, 95)),
+        ".bmp" => image.ImEncode(".bmp"),
+        _ => image.ImEncode(".png"),
+    };
 }

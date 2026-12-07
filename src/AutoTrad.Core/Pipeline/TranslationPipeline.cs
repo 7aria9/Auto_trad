@@ -234,7 +234,15 @@ public sealed class TranslationPipeline(
         Directory.CreateDirectory(outputFolder);
         var png = RenderPng(page, onlyValidated);
         var written = new List<string>();
-        if (page.Parts is { Count: > 0 })
+        if (page.SourceArchive is { } archive && page.Parts is { Count: > 0 })
+        {
+            // Chapitre ouvert depuis un .cbz : on recrée un .cbz traduit, mêmes noms, même ordre.
+            var file = Path.Combine(outputFolder, CbzArchive.TranslatedName(archive));
+            CbzArchive.Write(file, PageStitcher.Split(page, png, keepFormat: true)
+                .Select(s => (s.Part.EntryName ?? Path.GetFileName(s.Part.ImagePath), s.Data)));
+            written.Add(file);
+        }
+        else if (page.Parts is { Count: > 0 })
         {
             foreach (var (part, data) in PageStitcher.Split(page, png))
             {
@@ -274,7 +282,7 @@ public sealed class TranslationPipeline(
             (part as IDisposable)?.Dispose();
     }
 
-    private static string NaturalKey(string name) =>
+    internal static string NaturalKey(string name) =>
         System.Text.RegularExpressions.Regex.Replace(name, @"\d+", m => m.Value.PadLeft(10, '0'));
 
     /// <summary>Charge l'image en BGR (WebP compris), y compris avec des chemins non ASCII.</summary>
