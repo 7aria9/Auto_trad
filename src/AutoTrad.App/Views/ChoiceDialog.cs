@@ -16,7 +16,7 @@ public sealed class ChoiceDialog : Window
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
-        var yesButton = new Button { Content = yes, IsDefault = true, Classes = { "accent" }, MinWidth = 120 };
+        var yesButton = new Button { Content = yes, IsDefault = true, Classes = { "primary" }, MinWidth = 120 };
         var noButton = new Button { Content = no, IsCancel = true, MinWidth = 120 };
         yesButton.Click += (_, _) => Close(true);
         noButton.Click += (_, _) => Close(false);

@@ -98,6 +98,7 @@ dotnet run --project src/AutoTrad.App
 
 Raccourcis : Ctrl+O images, Ctrl+Maj+O dossier, F5 analyser, F7 traduire, Ctrl+Entrée tout valider,
 Ctrl+plus / Ctrl+moins zoom, Ctrl+virgule Options.
+Thème sombre par défaut ; bouton soleil/lune en haut à droite (ou Affichage › Thème sombre) pour passer en clair.
 
 ![Appli](docs/appli.png)
 

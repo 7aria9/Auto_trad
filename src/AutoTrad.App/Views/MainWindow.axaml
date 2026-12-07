@@ -25,204 +25,375 @@
     <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenOptionsCommand}" />
   </Window.KeyBindings>
 
+
   <Window.Styles>
     <!-- Cadres des bulles sur l'image -->
     <Style Selector="Border.bubble">
-      <Setter Property="BorderBrush" Value="#E53935" />
+      <Setter Property="BorderBrush" Value="#FF4D6D" />
       <Setter Property="BorderThickness" Value="3" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Background" Value="#10E53935" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="#14FF4D6D" />
       <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.bubble:pointerover">
+      <Setter Property="Background" Value="#28FF4D6D" />
     </Style>
     <Style Selector="Border.bubble.validated">
-      <Setter Property="BorderBrush" Value="#2E7D32" />
-      <Setter Property="Background" Value="#102E7D32" />
+      <Setter Property="BorderBrush" Value="#22C55E" />
+      <Setter Property="Background" Value="#1422C55E" />
     </Style>
     <Style Selector="Border.bubble.skip">
-      <Setter Property="BorderBrush" Value="#9E9E9E" />
+      <Setter Property="BorderBrush" Value="#9A98A6" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Border.bubble.free">
-      <Setter Property="BorderBrush" Value="#8E24AA" />
-      <Setter Property="Background" Value="#108E24AA" />
+      <Setter Property="BorderBrush" Value="#A855F7" />
+      <Setter Property="Background" Value="#14A855F7" />
     </Style>
     <Style Selector="Border.bubble.edited">
-      <Setter Property="BorderBrush" Value="#FB8C00" />
-      <Setter Property="Background" Value="#18FB8C00" />
+      <Setter Property="BorderBrush" Value="#FF9A2E" />
+      <Setter Property="Background" Value="#1CFF9A2E" />
     </Style>
     <Style Selector="Border.bubble.selected">
-      <Setter Property="BorderThickness" Value="5" />
-      <Setter Property="BorderBrush" Value="#1E88E5" />
+      <Setter Property="BorderThickness" Value="4" />
+      <Setter Property="BorderBrush" Value="#38BDF8" />
+      <Setter Property="Background" Value="#1E38BDF8" />
+      <Setter Property="BoxShadow" Value="0 0 18 0 #9038BDF8" />
     </Style>
     <Style Selector="Border.handle">
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
       <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="#1E88E5" />
-      <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="BorderBrush" Value="#38BDF8" />
+      <Setter Property="BorderThickness" Value="3" />
+      <Setter Property="CornerRadius" Value="8" />
     </Style>
     <Style Selector="Panel#Overlay.drawing">
       <Setter Property="Cursor" Value="Cross" />
     </Style>
-    <Style Selector="Border.bubble TextBlock.badge">
-      <Setter Property="Background" Value="#E53935" />
+
+    <!-- Pastille numérotée : même couleur que l'état de la bulle (sur l'image et dans la relecture) -->
+    <Style Selector="Border.badge">
+      <Setter Property="Background" Value="#FF4D6D" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="MinWidth" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="6,0" />
     </Style>
-    <Style Selector="Border.bubble.validated TextBlock.badge">
-      <Setter Property="Background" Value="#2E7D32" />
+    <Style Selector="Border.badge > TextBlock">
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge.validated">
+      <Setter Property="Background" Value="#22C55E" />
+    </Style>
+    <Style Selector="Border.badge.free">
+      <Setter Property="Background" Value="#A855F7" />
+    </Style>
+    <Style Selector="Border.badge.edited">
+      <Setter Property="Background" Value="#FF9A2E" />
+    </Style>
+    <Style Selector="Border.badge.skip">
+      <Setter Property="Background" Value="#9A98A6" />
+    </Style>
+    <Style Selector="Border.bubble > Panel > Border.badge">
+      <Setter Property="BoxShadow" Value="0 2 6 0 #60000000" />
     </Style>
 
-    <!-- Barre d'outils -->
-    <Style Selector="Border.toolbar Button, Border.toolbar ToggleButton">
-      <Setter Property="Padding" Value="12,6" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-    </Style>
-    <Style Selector="Border.toolbar Button.accent">
-      <Setter Property="Background" Value="{DynamicResource AccentButtonBackground}" />
-    </Style>
+    <!-- Séparateurs de la barre d'outils -->
     <Style Selector="Rectangle.sep">
       <Setter Property="Width" Value="1" />
-      <Setter Property="Margin" Value="8,6" />
-      <Setter Property="Fill" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Margin" Value="8,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Fill" Value="{DynamicResource HairlineBrush}" />
+    </Style>
+
+    <!-- Menu dans l'en-tête -->
+    <Style Selector="Menu.header > MenuItem">
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="CornerRadius" Value="6" />
     </Style>
 
     <!-- En-têtes de panneau -->
     <Style Selector="TextBlock.panelHeader">
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Opacity" Value="0.75" />
-      <Setter Property="Margin" Value="12,10,12,6" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LetterSpacing" Value="1.2" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- Fiches de relecture -->
+    <!-- Listes en cartes (pages et relecture) : pas de surlignage Fluent, la carte s'en charge -->
     <Style Selector="ListBox.cards ListBoxItem">
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="8,4" />
-      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Margin" Value="10,4" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Background" Value="Transparent" />
     </Style>
+    <Style Selector="ListBox.cards ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.cards ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.cards ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.cards ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.cards ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.cards">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+
     <Style Selector="Border.card">
-      <Setter Property="Padding" Value="10" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      <Setter Property="Padding" Value="12" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.15" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+          <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.15" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ListBoxItem:pointerover Border.card">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource CardShadowHover}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.card">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+    </Style>
+    <Style Selector="Border.card.skip">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+
+    <!-- Fine barre de progression des pages -->
+    <Style Selector="ProgressBar.thin">
+      <Setter Property="MinHeight" Value="4" />
+      <Setter Property="Height" Value="4" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Background" Value="{DynamicResource TrackBrush}" />
+      <Setter Property="Foreground" Value="#22C55E" />
+    </Style>
+
+    <!-- Zone de l'image -->
+    <Style Selector="GridSplitter.gap">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Width" Value="6" />
     </Style>
   </Window.Styles>
 
   <DockPanel>
-    <!-- Menus -->
-    <Menu DockPanel.Dock="Top">
-      <MenuItem Header="_Fichier">
-        <MenuItem Header="Ouvrir des _images ou un .cbz…" Command="{Binding OpenImagesCommand}" InputGesture="Ctrl+O" />
-        <MenuItem Header="Ouvrir un _dossier…" Command="{Binding OpenFolderCommand}" InputGesture="Ctrl+Shift+O" />
-        <Separator />
-        <MenuItem Header="Ouvrir un _projet…" Command="{Binding OpenProjectCommand}" />
-        <MenuItem Header="_Enregistrer le projet" Command="{Binding SaveProjectCommand}" InputGesture="Ctrl+S" />
-        <Separator />
-        <MenuItem Header="E_xporter les pages traduites…" Command="{Binding ExportCommand}" InputGesture="Ctrl+E" />
-        <Separator />
-        <MenuItem Header="_Quitter" Command="{Binding QuitCommand}" />
-      </MenuItem>
-      <MenuItem Header="_Traitement">
-        <MenuItem Header="1. _Analyser (détection + lecture, gratuit)" Command="{Binding AnalyzeAllCommand}" InputGesture="F5" />
-        <MenuItem Header="_Réanalyser la page" Command="{Binding ReanalyzePageCommand}" />
-        <Separator />
-        <MenuItem Header="2. _Traduire les bulles" Command="{Binding TranslateAllCommand}" InputGesture="F7" />
-        <MenuItem Header="Re_traduire la page" Command="{Binding RetranslatePageCommand}" />
-        <Separator />
-        <MenuItem Header="_Valider toute la page" Command="{Binding ValidatePageCommand}" InputGesture="Ctrl+Enter" />
-      </MenuItem>
-      <MenuItem Header="_Bulles">
-        <MenuItem Header="_Dessiner une bulle oubliée" Command="{Binding ToggleDrawModeCommand}"
-                  ToggleType="CheckBox" IsChecked="{Binding DrawMode, Mode=OneWay}" />
-        <MenuItem Header="_Fusionner les bulles sélectionnées" Command="{Binding MergeBubblesCommand}" InputGesture="Ctrl+M" />
-        <MenuItem Header="_Supprimer les bulles sélectionnées" Command="{Binding DeleteBubblesCommand}" InputGesture="Delete" />
-        <Separator />
-        <MenuItem Header="_Relire le texte des bulles modifiées" Command="{Binding RereadCommand}" InputGesture="Ctrl+R" />
-      </MenuItem>
-      <MenuItem Header="_Affichage">
-        <MenuItem Header="_Aperçu du résultat" Command="{Binding TogglePreviewCommand}" InputGesture="F6"
-                  ToggleType="CheckBox" IsChecked="{Binding ShowPreview, Mode=OneWay}" />
-        <Separator />
-        <MenuItem Header="Zoom _avant" Command="{Binding ZoomInCommand}" InputGesture="Ctrl+OemPlus" />
-        <MenuItem Header="Zoom a_rrière" Command="{Binding ZoomOutCommand}" InputGesture="Ctrl+OemMinus" />
-        <MenuItem Header="Taille _réelle" Command="{Binding ZoomResetCommand}" InputGesture="Ctrl+D0" />
-      </MenuItem>
-      <MenuItem Header="_Options">
-        <MenuItem Header="_Paramètres et clés d'API…" Command="{Binding OpenOptionsCommand}" InputGesture="Ctrl+OemComma" />
-      </MenuItem>
-    </Menu>
+    <!-- En-tête : logo, nom et menus -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="14,6">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,18,0">
+          <Image Source="avares://AutoTrad/Assets/logo.png" Width="30" Height="30" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="AutoTrad" FontSize="16" FontWeight="Bold" />
+            <TextBlock Text="Traduction de manhwa" FontSize="10" Classes="muted" Margin="0,-2,0,0" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button Classes="tool" Command="{Binding ToggleThemeCommand}" ToolTip.Tip="Passer en thème clair ou sombre">
+            <PathIcon Data="{StaticResource Icon.Theme}" />
+          </Button>
+          <Button Classes="tool" Command="{Binding OpenOptionsCommand}" ToolTip.Tip="Paramètres et clés d'API (Ctrl+,)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Settings}" /><TextBlock Text="Options" /></StackPanel>
+          </Button>
+        </StackPanel>
+        <Menu Classes="header" VerticalAlignment="Center">
+          <MenuItem Header="_Fichier">
+            <MenuItem Header="Ouvrir des _images ou un .cbz…" Command="{Binding OpenImagesCommand}" InputGesture="Ctrl+O">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Images}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Ouvrir un _dossier…" Command="{Binding OpenFolderCommand}" InputGesture="Ctrl+Shift+O">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Folder}" /></MenuItem.Icon>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Ouvrir un _projet…" Command="{Binding OpenProjectCommand}" />
+            <MenuItem Header="_Enregistrer le projet" Command="{Binding SaveProjectCommand}" InputGesture="Ctrl+S" />
+            <Separator />
+            <MenuItem Header="E_xporter les pages traduites…" Command="{Binding ExportCommand}" InputGesture="Ctrl+E">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Export}" /></MenuItem.Icon>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="_Quitter" Command="{Binding QuitCommand}" />
+          </MenuItem>
+          <MenuItem Header="_Traitement">
+            <MenuItem Header="1. _Analyser (détection + lecture, gratuit)" Command="{Binding AnalyzeAllCommand}" InputGesture="F5">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Analyze}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="_Réanalyser la page" Command="{Binding ReanalyzePageCommand}" />
+            <Separator />
+            <MenuItem Header="2. _Traduire les bulles" Command="{Binding TranslateAllCommand}" InputGesture="F7">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Translate}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Re_traduire la page" Command="{Binding RetranslatePageCommand}" />
+            <Separator />
+            <MenuItem Header="_Valider toute la page" Command="{Binding ValidatePageCommand}" InputGesture="Ctrl+Enter">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.CheckAll}" /></MenuItem.Icon>
+            </MenuItem>
+          </MenuItem>
+          <MenuItem Header="_Bulles">
+            <MenuItem Header="_Dessiner une bulle oubliée" Command="{Binding ToggleDrawModeCommand}"
+                      ToggleType="CheckBox" IsChecked="{Binding DrawMode, Mode=OneWay}" />
+            <MenuItem Header="_Fusionner les bulles sélectionnées" Command="{Binding MergeBubblesCommand}" InputGesture="Ctrl+M">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Merge}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="_Supprimer les bulles sélectionnées" Command="{Binding DeleteBubblesCommand}" InputGesture="Delete">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Delete}" /></MenuItem.Icon>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="_Relire le texte des bulles modifiées" Command="{Binding RereadCommand}" InputGesture="Ctrl+R">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Reread}" /></MenuItem.Icon>
+            </MenuItem>
+          </MenuItem>
+          <MenuItem Header="_Affichage">
+            <MenuItem Header="_Aperçu du résultat" Command="{Binding TogglePreviewCommand}" InputGesture="F6"
+                      ToggleType="CheckBox" IsChecked="{Binding ShowPreview, Mode=OneWay}" />
+            <MenuItem Header="_Thème sombre" Command="{Binding ToggleThemeCommand}"
+                      ToggleType="CheckBox" IsChecked="{Binding DarkTheme, Mode=OneWay}" />
+            <Separator />
+            <MenuItem Header="Zoom _avant" Command="{Binding ZoomInCommand}" InputGesture="Ctrl+OemPlus" />
+            <MenuItem Header="Zoom a_rrière" Command="{Binding ZoomOutCommand}" InputGesture="Ctrl+OemMinus" />
+            <MenuItem Header="Taille _réelle" Command="{Binding ZoomResetCommand}" InputGesture="Ctrl+D0" />
+          </MenuItem>
+          <MenuItem Header="_Options">
+            <MenuItem Header="_Paramètres et clés d'API…" Command="{Binding OpenOptionsCommand}" InputGesture="Ctrl+OemComma">
+              <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Settings}" /></MenuItem.Icon>
+            </MenuItem>
+          </MenuItem>
+        </Menu>
+      </DockPanel>
+    </Border>
 
-    <!-- Barre d'outils -->
-    <Border DockPanel.Dock="Top" Classes="toolbar" BorderThickness="0,0,0,1"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" Padding="6,4">
+    <!-- Barre d'outils flottante -->
+    <Border DockPanel.Dock="Top" Classes="surface" Margin="12,10,12,4" Padding="8,6">
       <WrapPanel Orientation="Horizontal">
-        <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" ToolTip.Tip="Ctrl+Maj+O" />
-        <Rectangle Classes="sep" />
-        <Button Content="① Analyser" Command="{Binding AnalyzeAllCommand}" IsEnabled="{Binding IsIdle}"
-                Classes="accent" ToolTip.Tip="Détecte les bulles et lit le texte, sans rien traduire : gratuit (F5)" />
-        <ToggleButton Content="✎ Dessiner" IsChecked="{Binding DrawMode}"
-                      ToolTip.Tip="Dessinez un cadre sur l'image pour ajouter une bulle oubliée" />
-        <Button Content="Fusionner" Command="{Binding MergeBubblesCommand}" ToolTip.Tip="Fusionne les bulles sélectionnées avec Ctrl+clic (Ctrl+M)" />
-        <Button Content="Supprimer" Command="{Binding DeleteBubblesCommand}" ToolTip.Tip="Supprime les bulles sélectionnées (Suppr)" />
-        <Button Content="↻ Relire le texte" Command="{Binding RereadCommand}" IsEnabled="{Binding IsIdle}"
-                ToolTip.Tip="Relit le texte des bulles modifiées ou sélectionnées (Ctrl+R)" />
-        <Rectangle Classes="sep" />
-        <Button Content="② Traduire" Command="{Binding TranslateAllCommand}" IsEnabled="{Binding IsIdle}"
-                Classes="accent" ToolTip.Tip="Traduit les bulles qui n'ont pas encore de traduction (F7)" />
-        <ComboBox ItemsSource="{Binding Translators}" SelectedItem="{Binding Translator}" Width="110"
-                  VerticalAlignment="Center" Margin="6,0" ToolTip.Tip="Moteur de traduction" />
-        <TextBlock Text="→" VerticalAlignment="Center" Opacity="0.6" />
-        <TextBox Text="{Binding TargetLanguage}" Width="48" VerticalAlignment="Center" Margin="6,0"
-                 ToolTip.Tip="Langue cible (FR, ES, DE…)" />
-        <Rectangle Classes="sep" />
-        <Button Content="✓ Tout valider" Command="{Binding ValidatePageCommand}" ToolTip.Tip="Ctrl+Entrée" />
-        <ToggleButton Content="Aperçu" IsChecked="{Binding ShowPreview}" ToolTip.Tip="F6" />
-        <Button Content="Exporter" Command="{Binding ExportCommand}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="Ctrl+E" />
-        <Rectangle Classes="sep" />
-        <Button Content="⚙ Options" Command="{Binding OpenOptionsCommand}" />
-      </WrapPanel>
+          <Button Classes="tool" Command="{Binding OpenFolderCommand}" ToolTip.Tip="Ouvrir le dossier d'un chapitre (Ctrl+Maj+O)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Folder}" /><TextBlock Text="Ouvrir" /></StackPanel>
+          </Button>
+          <Rectangle Classes="sep" />
+          <Button Classes="primary tool" Command="{Binding AnalyzeAllCommand}" IsEnabled="{Binding IsIdle}"
+                  ToolTip.Tip="Détecte les bulles et lit le texte, sans rien traduire : gratuit (F5)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Analyze}" /><TextBlock Text="1 · Analyser" /></StackPanel>
+          </Button>
+          <ToggleButton Classes="tool" IsChecked="{Binding DrawMode}" Margin="6,0,0,0"
+                        ToolTip.Tip="Dessinez un cadre sur l'image pour ajouter une bulle oubliée">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Draw}" /><TextBlock Text="Dessiner" /></StackPanel>
+          </ToggleButton>
+          <Button Classes="tool" Command="{Binding MergeBubblesCommand}" ToolTip.Tip="Fusionne les bulles sélectionnées avec Ctrl+clic (Ctrl+M)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Merge}" /><TextBlock Text="Fusionner" /></StackPanel>
+          </Button>
+          <Button Classes="tool" Command="{Binding DeleteBubblesCommand}" ToolTip.Tip="Supprime les bulles sélectionnées (Suppr)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Delete}" /><TextBlock Text="Supprimer" /></StackPanel>
+          </Button>
+          <Button Classes="tool" Command="{Binding RereadCommand}" IsEnabled="{Binding IsIdle}"
+                  ToolTip.Tip="Relit le texte des bulles modifiées ou sélectionnées (Ctrl+R)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Reread}" /><TextBlock Text="Relire" /></StackPanel>
+          </Button>
+          <Rectangle Classes="sep" />
+          <Button Classes="warm tool" Command="{Binding TranslateAllCommand}" IsEnabled="{Binding IsIdle}"
+                  ToolTip.Tip="Traduit les bulles qui n'ont pas encore de traduction (F7)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Translate}" /><TextBlock Text="2 · Traduire" /></StackPanel>
+          </Button>
+          <ComboBox ItemsSource="{Binding Translators}" SelectedItem="{Binding Translator}" Width="110"
+                    VerticalAlignment="Center" Margin="8,0,4,0" ToolTip.Tip="Moteur de traduction" />
+          <PathIcon Data="{StaticResource Icon.Arrow}" Width="14" Height="14" Opacity="0.55" VerticalAlignment="Center" />
+          <TextBox Text="{Binding TargetLanguage}" Width="52" VerticalAlignment="Center" Margin="4,0" HorizontalContentAlignment="Center"
+                   ToolTip.Tip="Langue cible (FR, ES, DE…)" />
+          <Rectangle Classes="sep" />
+          <Button Classes="tool" Command="{Binding ValidatePageCommand}" ToolTip.Tip="Valide toutes les bulles de la page (Ctrl+Entrée)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.CheckAll}" /><TextBlock Text="Tout valider" /></StackPanel>
+          </Button>
+          <ToggleButton Classes="tool" IsChecked="{Binding ShowPreview}" ToolTip.Tip="Aperçu du résultat (F6)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Eye}" /><TextBlock Text="Aperçu" /></StackPanel>
+          </ToggleButton>
+          <Button Classes="tool" Command="{Binding ExportCommand}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="Exporter les pages traduites (Ctrl+E)">
+            <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Export}" /><TextBlock Text="Exporter" /></StackPanel>
+          </Button>
+        </WrapPanel>
     </Border>
 
     <!-- Barre d'état -->
-    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
-            Padding="10,4">
+    <Border DockPanel.Dock="Bottom" Padding="16,6,12,8">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-          <Button Content="−" Command="{Binding ZoomOutCommand}" Padding="8,0" />
-          <Slider Minimum="0.1" Maximum="3" Value="{Binding Zoom}" Width="140" VerticalAlignment="Center" />
-          <Button Content="+" Command="{Binding ZoomInCommand}" Padding="8,0" />
-          <TextBlock Text="{Binding Zoom, StringFormat='{}{0:P0}'}" Width="48" VerticalAlignment="Center" TextAlignment="Right" />
-        </StackPanel>
-        <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="90" Margin="0,0,10,0" />
-        <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Border DockPanel.Dock="Right" Classes="chip" Padding="4,2">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button Classes="tool" Command="{Binding ZoomOutCommand}" Padding="6" ToolTip.Tip="Zoom arrière (Ctrl+-)">
+              <PathIcon Data="{StaticResource Icon.Minus}" Width="12" Height="12" />
+            </Button>
+            <Slider Minimum="0.1" Maximum="3" Value="{Binding Zoom}" Width="140" VerticalAlignment="Center" Margin="2,-8" />
+            <Button Classes="tool" Command="{Binding ZoomInCommand}" Padding="6" ToolTip.Tip="Zoom avant (Ctrl++)">
+              <PathIcon Data="{StaticResource Icon.Plus}" Width="12" Height="12" />
+            </Button>
+            <TextBlock Text="{Binding Zoom, StringFormat='{}{0:P0}'}" Width="44" VerticalAlignment="Center" TextAlignment="Right"
+                       FontWeight="SemiBold" Margin="0,0,6,0" />
+          </StackPanel>
+        </Border>
+        <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="90" Margin="0,0,12,0"
+                     VerticalAlignment="Center" />
+        <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes="muted" />
       </DockPanel>
     </Border>
 
-    <Grid ColumnDefinitions="230,Auto,*,Auto,430">
+    <Grid ColumnDefinitions="240,Auto,*,Auto,440" Margin="6,6,6,0">
       <!-- Pages -->
-      <DockPanel Grid.Column="0">
-        <TextBlock DockPanel.Dock="Top" Classes="panelHeader" Text="PAGES" />
-        <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:PageViewModel">
-              <StackPanel Margin="2,2">
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Status}" FontSize="12" Opacity="0.65" />
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
-      <GridSplitter Grid.Column="1" Width="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      <Border Grid.Column="0" Classes="surface" Margin="6,0,0,0">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="16,14,12,6">
+            <Border DockPanel.Dock="Right" Classes="chip" IsVisible="{Binding HasPages}">
+              <TextBlock Text="{Binding Pages.Count}" />
+            </Border>
+            <TextBlock Classes="panelHeader" Text="PAGES" />
+          </DockPanel>
+          <ListBox Classes="cards" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PageViewModel">
+                <Border Classes="card" Padding="12,10">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Status}" FontSize="12" Classes="muted" TextTrimming="CharacterEllipsis" />
+                    <ProgressBar Classes="thin" Minimum="0" Maximum="1" Value="{Binding Progress}" Margin="0,4,0,0" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" Classes="gap" />
 
       <!-- Image + cadres des bulles -->
-      <Panel Grid.Column="2" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <Border Grid.Column="2" CornerRadius="12" ClipToBounds="True" Background="{DynamicResource CanvasBackground}"
+              BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+      <Panel>
         <ScrollViewer x:Name="ImageScroller" Focusable="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-          <LayoutTransformControl HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12">
+          <LayoutTransformControl HorizontalAlignment="Center" VerticalAlignment="Top" Margin="28">
             <LayoutTransformControl.LayoutTransform>
               <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
             </LayoutTransformControl.LayoutTransform>
+            <Border BoxShadow="{DynamicResource PageShadow}" Background="White" IsVisible="{Binding HasPages}">
             <Panel x:Name="Overlay" Background="Transparent" Classes.drawing="{Binding DrawMode}"
                    PointerPressed="OnOverlayPressed" PointerMoved="OnOverlayMoved" PointerReleased="OnOverlayReleased">
               <Image Source="{Binding DisplayedImage}" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" />
@@ -250,77 +421,117 @@
                             Cursor="SizeAll"
                             PointerPressed="OnBubblePressed">
                       <Panel>
-                        <TextBlock Classes="badge" Text="{Binding Index}" Foreground="White" FontWeight="Bold"
-                                   Padding="7,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="18,0,0,0" />
+                        <Border Classes="badge"
+                                Classes.validated="{Binding Validated}"
+                                Classes.skip="{Binding Skip}"
+                                Classes.free="{Binding IsFreeText}"
+                                Classes.edited="{Binding Edited}"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="18,-11,0,0">
+                          <TextBlock Text="{Binding Index}" />
+                        </Border>
                         <!-- Poignées de redimensionnement (bulle sélectionnée) -->
                         <Border Classes="handle" Tag="nw" IsVisible="{Binding IsSelected}" Cursor="TopLeftCorner"
-                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0" PointerPressed="OnHandlePressed" />
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6,-6,0,0" PointerPressed="OnHandlePressed" />
                         <Border Classes="handle" Tag="ne" IsVisible="{Binding IsSelected}" Cursor="TopRightCorner"
-                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0" PointerPressed="OnHandlePressed" />
+                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-6,-6,0" PointerPressed="OnHandlePressed" />
                         <Border Classes="handle" Tag="sw" IsVisible="{Binding IsSelected}" Cursor="BottomLeftCorner"
-                                HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0" PointerPressed="OnHandlePressed" />
+                                HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-6,0,0,-6" PointerPressed="OnHandlePressed" />
                         <Border Classes="handle" Tag="se" IsVisible="{Binding IsSelected}" Cursor="BottomRightCorner"
-                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0" PointerPressed="OnHandlePressed" />
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-6,-6" PointerPressed="OnHandlePressed" />
                       </Panel>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
               <Canvas IsHitTestVisible="False">
-                <Border x:Name="DrawPreview" IsVisible="False" BorderBrush="#1E88E5" BorderThickness="2" Background="#201E88E5" />
+                <Border x:Name="DrawPreview" IsVisible="False" BorderBrush="#38BDF8" BorderThickness="2" CornerRadius="8" Background="#2038BDF8" />
               </Canvas>
             </Panel>
+            </Border>
           </LayoutTransformControl>
         </ScrollViewer>
 
         <!-- État vide -->
-        <StackPanel IsVisible="{Binding !HasPages}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="440">
-          <TextBlock Text="Bienvenue dans AutoTrad" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
-          <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.75"
-                     Text="Ouvrez le dossier d'un chapitre, lancez ① Analyser (gratuit), corrigez les cadres si besoin, puis ② Traduire. Vous relisez et validez chaque bulle avant l'export." />
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
-            <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" Classes="accent" />
-            <Button Content="Ouvrir des images ou un .cbz" Command="{Binding OpenImagesCommand}" />
-            <Button Content="Options" Command="{Binding OpenOptionsCommand}" />
+        <Border IsVisible="{Binding !HasPages}" Classes="surface" HorizontalAlignment="Center" VerticalAlignment="Center"
+                MaxWidth="520" Padding="36,32" CornerRadius="18">
+          <StackPanel Spacing="14">
+            <Image Source="avares://AutoTrad/Assets/logo.png" Width="84" Height="84" HorizontalAlignment="Center" />
+            <TextBlock Text="Bienvenue dans AutoTrad" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" />
+            <TextBlock TextWrapping="Wrap" TextAlignment="Center" Classes="muted"
+                       Text="Ouvrez le dossier d'un chapitre, lancez l'analyse (gratuite), corrigez les cadres si besoin, puis traduisez. Vous relisez et validez chaque bulle avant l'export." />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" Margin="0,4,0,6">
+              <Border Classes="chip"><TextBlock Text="1 · Analyser" /></Border>
+              <Border Classes="chip"><TextBlock Text="2 · Traduire" /></Border>
+              <Border Classes="chip"><TextBlock Text="3 · Valider et exporter" /></Border>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+              <Button Classes="primary" Command="{Binding OpenFolderCommand}" Padding="16,9">
+                <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Folder}" /><TextBlock Text="Ouvrir un dossier" /></StackPanel>
+              </Button>
+              <Button Command="{Binding OpenImagesCommand}" Padding="14,9">
+                <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Images}" /><TextBlock Text="Images ou .cbz" /></StackPanel>
+              </Button>
+              <Button Command="{Binding OpenOptionsCommand}" Padding="12,9" ToolTip.Tip="Options">
+                <PathIcon Data="{StaticResource Icon.Settings}" />
+              </Button>
+            </StackPanel>
           </StackPanel>
-        </StackPanel>
+        </Border>
       </Panel>
-      <GridSplitter Grid.Column="3" Width="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      </Border>
+      <GridSplitter Grid.Column="3" Classes="gap" />
 
       <!-- Relecture des bulles -->
-      <DockPanel Grid.Column="4">
-        <TextBlock DockPanel.Dock="Top" Classes="panelHeader" Text="RELECTURE" />
-        <ListBox x:Name="BubbleList" Classes="cards" Background="Transparent"
-                 ItemsSource="{Binding SelectedPage.Bubbles}" SelectedItem="{Binding SelectedBubble}">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:BubbleViewModel">
-              <Border Classes="card">
-                <StackPanel Spacing="6">
-                  <DockPanel>
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding Index, StringFormat='Bulle {0}'}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
-                      <CheckBox Content="Ignorer" IsChecked="{Binding Skip}" />
-                      <CheckBox Content="Validée" IsChecked="{Binding Validated}" />
+      <Border Grid.Column="4" Classes="surface" Margin="0,0,6,0">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="16,14,12,6">
+            <Border DockPanel.Dock="Right" Classes="chip" IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding SelectedPage.Status}" />
+            </Border>
+            <TextBlock Classes="panelHeader" Text="RELECTURE" />
+          </DockPanel>
+          <ListBox x:Name="BubbleList" Classes="cards"
+                   ItemsSource="{Binding SelectedPage.Bubbles}" SelectedItem="{Binding SelectedBubble}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:BubbleViewModel">
+                <Border Classes="card" Classes.skip="{Binding Skip}">
+                  <StackPanel Spacing="8">
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Border Classes="badge"
+                                Classes.validated="{Binding Validated}"
+                                Classes.skip="{Binding Skip}"
+                                Classes.free="{Binding IsFreeText}"
+                                Classes.edited="{Binding Edited}">
+                          <TextBlock Text="{Binding Index}" />
+                        </Border>
+                        <TextBlock Text="{Binding Index, StringFormat='Bulle {0}'}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                        <CheckBox Content="Ignorer" IsChecked="{Binding Skip}" />
+                        <CheckBox Content="Validée" IsChecked="{Binding Validated}" />
+                      </StackPanel>
+                    </DockPanel>
+                    <TextBox Text="{Binding SourceText}" TextWrapping="Wrap" Watermark="Texte d'origine (OCR)" FontSize="12"
+                             Foreground="{DynamicResource MutedTextBrush}" />
+                    <TextBox Text="{Binding TranslatedText}" TextWrapping="Wrap" Watermark="Traduction" FontSize="14" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.KindChoices}" SelectedIndex="{Binding KindIndex}"
+                                MinWidth="110" FontSize="12"
+                                ToolTip.Tip="Bulle : texte noir sur fond clair. Texte libre : titre ou texte sur le dessin, couleurs, contour et halo reproduits." />
+                      <TextBlock Text="Police" VerticalAlignment="Center" FontSize="12" Classes="muted" />
+                      <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.StyleChoices}" SelectedIndex="{Binding StyleIndex}"
+                                MinWidth="130" FontSize="12"
+                                ToolTip.Tip="Variante Komika utilisée pour écrire la traduction. Auto = celle du texte d'origine." />
+                      <TextBlock Text="{Binding DetectedStyleText}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
                     </StackPanel>
-                  </DockPanel>
-                  <TextBox Text="{Binding SourceText}" TextWrapping="Wrap" Watermark="Texte d'origine (OCR)" FontSize="12" Opacity="0.8" />
-                  <TextBox Text="{Binding TranslatedText}" TextWrapping="Wrap" Watermark="Traduction" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.KindChoices}" SelectedIndex="{Binding KindIndex}"
-                              MinWidth="110" FontSize="12"
-                              ToolTip.Tip="Bulle : texte noir sur fond clair. Texte libre : titre ou texte sur le dessin, couleurs, contour et halo reproduits." />
-                    <TextBlock Text="Police" VerticalAlignment="Center" FontSize="12" Opacity="0.8" />
-                    <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.StyleChoices}" SelectedIndex="{Binding StyleIndex}"
-                              MinWidth="130" FontSize="12"
-                              ToolTip.Tip="Variante Komika utilisée pour écrire la traduction. Auto = celle du texte d'origine." />
-                    <TextBlock Text="{Binding DetectedStyleText}" VerticalAlignment="Center" FontSize="12" Opacity="0.6" />
                   </StackPanel>
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
     </Grid>
   </DockPanel>
 </Window>
