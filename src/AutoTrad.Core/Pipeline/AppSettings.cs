@@ -44,6 +44,8 @@ public sealed class AppSettings
 
     /// <summary>Dernier dossier ouvert, pour reprendre au même endroit.</summary>
     public string? LastFolder { get; set; }
+    /// <summary>Thème de l'appli : dark | light.</summary>
+    public string Theme { get; set; } = "dark";
 
     /// <summary>Dossier servant de base aux chemins relatifs (celui de l'exécutable par défaut).</summary>
     [JsonIgnore] public string BaseDirectory { get; set; } = AppContext.BaseDirectory;

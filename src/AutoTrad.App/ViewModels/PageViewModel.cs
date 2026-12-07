@@ -37,6 +37,16 @@ public sealed partial class PageViewModel : ObservableObject
         }
     }
 
+    /// <summary>Part des bulles validées (0 à 1), pour la barre de progression de la page.</summary>
+    public double Progress
+    {
+        get
+        {
+            var active = Model.Bubbles.Where(b => !b.Skip).ToList();
+            return active.Count == 0 ? 0 : (double)active.Count(b => b.Validated) / active.Count;
+        }
+    }
+
     public void Replace(PageDocument model)
     {
         Model = model;
@@ -47,9 +57,22 @@ public sealed partial class PageViewModel : ObservableObject
     public void Reload()
     {
         Bubbles.Clear();
-        foreach (var b in Model.Bubbles) Bubbles.Add(new BubbleViewModel(b));
+        foreach (var b in Model.Bubbles)
+        {
+            var vm = new BubbleViewModel(b);
+            // Cocher « Validée » ou « Ignorer » met à jour l'état et la progression de la page.
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(BubbleViewModel.Validated) or nameof(BubbleViewModel.Skip)) RefreshStatus();
+            };
+            Bubbles.Add(vm);
+        }
         RefreshStatus();
     }
 
-    public void RefreshStatus() => OnPropertyChanged(nameof(Status));
+    public void RefreshStatus()
+    {
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Progress));
+    }
 }

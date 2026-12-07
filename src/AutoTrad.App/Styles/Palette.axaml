@@ -1,0 +1,69 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Couleurs de l'appli, reprises de l'icône : violet (fond) et orange (bulle FR). -->
+
+  <LinearGradientBrush x:Key="BrandGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Offset="0" Color="#4A44C6" />
+    <GradientStop Offset="1" Color="#8A3FD6" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="BrandGradientHover" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Offset="0" Color="#5A55DA" />
+    <GradientStop Offset="1" Color="#9B52E6" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="WarmGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Offset="0" Color="#FF9A2E" />
+    <GradientStop Offset="1" Color="#F2701A" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="WarmGradientHover" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Offset="0" Color="#FFAA4A" />
+    <GradientStop Offset="1" Color="#FF8030" />
+  </LinearGradientBrush>
+
+  <!-- Couleurs des cadres de bulles (identiques dans les deux thèmes, posées sur l'image) -->
+  <Color x:Key="BubblePendingColor">#FF4D6D</Color>
+  <Color x:Key="BubbleValidatedColor">#22C55E</Color>
+  <Color x:Key="BubbleFreeColor">#A855F7</Color>
+  <Color x:Key="BubbleEditedColor">#FF9A2E</Color>
+  <Color x:Key="BubbleSelectedColor">#38BDF8</Color>
+
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="AppBackground" Color="#15131F" />
+      <SolidColorBrush x:Key="CanvasBackground" Color="#0E0C16" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#1E1B2C" />
+      <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#262238" />
+      <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#2E2944" />
+      <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#2B2550" />
+      <SolidColorBrush x:Key="HairlineBrush" Color="#1FFFFFFF" />
+      <SolidColorBrush x:Key="MutedTextBrush" Color="#A49FBE" />
+      <SolidColorBrush x:Key="AccentTextBrush" Color="#B9A6FF" />
+      <SolidColorBrush x:Key="ToolHoverBrush" Color="#16FFFFFF" />
+      <SolidColorBrush x:Key="ToolPressedBrush" Color="#24FFFFFF" />
+      <SolidColorBrush x:Key="ToolCheckedBrush" Color="#337B5CFF" />
+      <SolidColorBrush x:Key="ChipBackground" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="TrackBrush" Color="#2A2640" />
+      <BoxShadows x:Key="CardShadow">0 2 10 0 #50000000</BoxShadows>
+      <BoxShadows x:Key="CardShadowHover">0 6 18 0 #70000000</BoxShadows>
+      <BoxShadows x:Key="PageShadow">0 10 40 0 #A0000000</BoxShadows>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="AppBackground" Color="#F5F3FB" />
+      <SolidColorBrush x:Key="CanvasBackground" Color="#E7E3F2" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F7F4FF" />
+      <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#EEE8FF" />
+      <SolidColorBrush x:Key="HairlineBrush" Color="#1A1E1535" />
+      <SolidColorBrush x:Key="MutedTextBrush" Color="#6B6684" />
+      <SolidColorBrush x:Key="AccentTextBrush" Color="#5B35C9" />
+      <SolidColorBrush x:Key="ToolHoverBrush" Color="#0F2A1A5E" />
+      <SolidColorBrush x:Key="ToolPressedBrush" Color="#1C2A1A5E" />
+      <SolidColorBrush x:Key="ToolCheckedBrush" Color="#266A3FD9" />
+      <SolidColorBrush x:Key="ChipBackground" Color="#0F2A1A5E" />
+      <SolidColorBrush x:Key="TrackBrush" Color="#E4DFF2" />
+      <BoxShadows x:Key="CardShadow">0 1 6 0 #1A2A1A5E</BoxShadows>
+      <BoxShadows x:Key="CardShadowHover">0 6 16 0 #2A2A1A5E</BoxShadows>
+      <BoxShadows x:Key="PageShadow">0 10 36 0 #402A1A5E</BoxShadows>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

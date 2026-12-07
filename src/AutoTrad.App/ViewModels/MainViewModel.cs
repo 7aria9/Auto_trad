@@ -23,6 +23,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings = AppSettings.Load();
         _translator = _settings.Translator;
         _targetLanguage = _settings.Translation.TargetLanguage;
+        _darkTheme = _settings.Theme != "light";
+        ApplyTheme(_darkTheme);
         StatusText = MissingSetupHint() ?? StatusText;
         BubbleViewModel.StyleChanged += () =>
         {
@@ -103,6 +105,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try { _settings.Save(); }
         catch (Exception ex) { StatusText = "Réglages non enregistrés : " + ex.Message; }
+    }
+
+    // ---------- Thème ----------
+
+    [ObservableProperty] private bool _darkTheme;
+
+    [RelayCommand]
+    private void ToggleTheme() => DarkTheme = !DarkTheme;
+
+    partial void OnDarkThemeChanged(bool value)
+    {
+        ApplyTheme(value);
+        _settings.Theme = value ? "dark" : "light";
+        SaveSettingsQuietly();
+    }
+
+    private static void ApplyTheme(bool dark)
+    {
+        if (Avalonia.Application.Current is { } app)
+            app.RequestedThemeVariant = dark ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
     }
 
     [RelayCommand]
