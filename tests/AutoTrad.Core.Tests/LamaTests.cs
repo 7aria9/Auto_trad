@@ -56,6 +56,7 @@ public class LamaTests(ITestOutputHelper output)
         var openCvError = ErrorOnLetters(byOpenCv, page, background, area);
         output.WriteLine($"écart LaMa {lamaError:0.0}, OpenCV {openCvError:0.0}");
         byLama.SaveImage(Path.Combine(Path.GetTempPath(), "autotrad-lama-titre.png"));
+        byOpenCv.SaveImage(Path.Combine(Path.GetTempPath(), "autotrad-opencv-titre.png"));
         Assert.True(lamaError < 16, $"LaMa : écart {lamaError:0.0}");
         Assert.True(lamaError < openCvError, $"LaMa {lamaError:0.0} / OpenCV {openCvError:0.0}");
 
