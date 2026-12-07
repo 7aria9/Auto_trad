@@ -79,6 +79,8 @@ dotnet run --project src/AutoTrad.App
    alors mises bout à bout (l'une sous l'autre) et la détection se fait sur l'ensemble, pour les bulles
    coupées entre deux images. À l'export, l'image traduite est recoupée aux mêmes endroits, avec les
    noms et tailles d'origine. En ligne de commande : option `--fusion`.
+   Un chapitre **.cbz** (zip d'images) s'ouvre directement : toutes ses images sont mises bout à bout
+   sans poser la question, et l'export crée un `.cbz` traduit (`nom_FR.cbz`, mêmes noms et ordre d'images).
 2. **① Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR Tesseract :
    rien n'est envoyé à un service payant à cette étape.
 3. **Corriger les cadres** si la détection s'est trompée :

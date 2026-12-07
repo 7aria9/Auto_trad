@@ -144,7 +144,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Title = "Choisir les pages à traduire",
             SuggestedStartLocation = await StartFolderAsync(),
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Images") { Patterns = TranslationPipeline.ImageExtensions.Select(e => "*" + e).ToArray() }],
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Images et chapitres .cbz") { Patterns = [.. TranslationPipeline.ImageExtensions.Select(e => "*" + e), "*" + CbzArchive.Extension] },
+                new FilePickerFileType("Images") { Patterns = TranslationPipeline.ImageExtensions.Select(e => "*" + e).ToArray() },
+                new FilePickerFileType("Chapitre .cbz") { Patterns = ["*" + CbzArchive.Extension] },
+            ],
         });
         await AddPagesAsync(files.Select(f => f.TryGetLocalPath()).OfType<string>());
     }
@@ -182,6 +187,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var list = paths.ToList();
             if (list.Count > 0) RememberFolder(list[0]);
+            // Un .cbz est toujours traité comme une seule image : toutes ses pages bout à bout.
+            foreach (var cbz in list.Where(CbzArchive.IsArchive))
+            {
+                StatusText = $"Ouverture de {Path.GetFileName(cbz)}…";
+                var doc = await Task.Run(() => CbzArchive.Open(cbz, Path.Combine(AppSettings.UserDirectory, "cbz")));
+                var page = new PageViewModel(doc);
+                Pages.Add(page);
+                SelectedPage = page;
+                StatusText = $"{Path.GetFileName(cbz)} : {doc.Parts!.Count} images assemblées en une seule ({doc.Width} × {doc.Height} px). Cliquez sur « ① Analyser ».";
+            }
+            list = list.Where(p => !CbzArchive.IsArchive(p)).ToList();
+            if (list.Count == 0) { OnPropertyChanged(nameof(HasPages)); return; }
+
             var files = TranslationPipeline.ExpandInputs(list);
             var merge = files.Count > 1 && await ChoiceDialog.AskAsync(_window, "Plusieurs images",
                 $"{files.Count} images chargées. Faut-il les traiter comme une seule image ?\n\n" +
@@ -290,6 +308,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var pipeline = Pipeline;
         var doc = await Task.Run(() => pipeline.Analyze(page.Model.ImagePath));
         doc.Parts = page.Model.Parts; // page fusionnée : garder les images d'origine pour l'export
+        doc.SourceArchive = page.Model.SourceArchive;
         page.Replace(doc);
         page.Analyzed = true;
         page.RefreshStatus();

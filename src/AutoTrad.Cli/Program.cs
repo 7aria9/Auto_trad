@@ -16,6 +16,9 @@ const string Usage = """
       --settings chemin/autotrad.settings.json
       --fusion                                  analyze/run : met les images bout à bout et les traite comme une seule
                                                 (bulles à cheval entre deux images) ; l'export les recoupe.
+
+    Un fichier .cbz (zip d'images) est toujours assemblé en une seule image, et l'export produit un .cbz traduit
+    (« nom_FR.cbz », mêmes noms d'images, même ordre).
     """;
 
 if (args.Length == 0 || args[0] is "-h" or "--help") { Console.WriteLine(Usage); return 0; }
@@ -93,6 +96,22 @@ catch (Exception ex)
 
 static List<PageDocument> AnalyzeAll(TranslationPipeline pipeline, List<string> inputs, bool fusion)
 {
+    var pages = new List<PageDocument>();
+    // Un .cbz est toujours assemblé en une seule image, exporté ensuite en .cbz traduit.
+    foreach (var cbz in inputs.Where(CbzArchive.IsArchive))
+    {
+        var opened = CbzArchive.Open(cbz, Path.Combine(AppSettings.UserDirectory, "cbz"));
+        var page = pipeline.Analyze(opened.ImagePath);
+        page.Parts = opened.Parts;
+        page.SourceArchive = opened.SourceArchive;
+        Console.WriteLine($"{Path.GetFileName(cbz)} : {opened.Parts!.Count} images, {page.Bubbles.Count} bulle(s)");
+        foreach (var b in page.Bubbles) Console.WriteLine($"  [{b.Index}] {b.SourceText}");
+        pages.Add(page);
+    }
+    inputs = inputs.Where(i => !CbzArchive.IsArchive(i)).ToList();
+    if (inputs.Count == 0)
+        return pages.Count > 0 ? pages : throw new ArgumentException("Aucune image en entrée.");
+
     var files = TranslationPipeline.ExpandInputs(inputs);
     if (files.Count == 0) throw new ArgumentException("Aucune image en entrée.");
     List<PagePart>? parts = null;
@@ -103,7 +122,6 @@ static List<PageDocument> AnalyzeAll(TranslationPipeline pipeline, List<string> 
         files = [merged.ImagePath];
         parts = merged.Parts;
     }
-    var pages = new List<PageDocument>();
     foreach (var file in files)
     {
         var page = pipeline.Analyze(file);

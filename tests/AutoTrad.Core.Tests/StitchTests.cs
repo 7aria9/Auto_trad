@@ -90,7 +90,7 @@ public class StitchTests
             Assert.Equal([0, 500, 900], merged.Parts!.Select(p => p.Y));
 
             var split = PageStitcher.Split(merged, File.ReadAllBytes(merged.ImagePath)).ToList();
-            using var last = Cv2.ImDecode(split[2].Png, ImreadModes.Color);
+            using var last = Cv2.ImDecode(split[2].Data, ImreadModes.Color);
             Assert.Equal((360, 300), (last.Width, last.Height));
 
             // Le projet garde les images d'origine.

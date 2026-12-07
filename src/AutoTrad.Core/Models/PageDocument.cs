@@ -93,6 +93,8 @@ public sealed class PagePart
     /// <summary>Taille d'origine, retrouvée à l'export.</summary>
     public int OriginalWidth { get; set; }
     public int OriginalHeight { get; set; }
+    /// <summary>Nom de l'image dans le .cbz d'origine (null hors archive).</summary>
+    public string? EntryName { get; set; }
 }
 
 /// <summary>Une page (image) et toutes ses bulles : c'est l'unité de travail sauvegardée.</summary>
@@ -104,6 +106,8 @@ public sealed class PageDocument
     public List<Bubble> Bubbles { get; set; } = new();
     /// <summary>Page fusionnée : les images d'origine, de haut en bas. Null pour une image seule.</summary>
     public List<PagePart>? Parts { get; set; }
+    /// <summary>Fichier .cbz d'où viennent les images : l'export recrée alors un .cbz traduit.</summary>
+    public string? SourceArchive { get; set; }
 
     /// <summary>Remet les bulles dans l'ordre de lecture (haut en bas, puis gauche à droite) et les renumérote.</summary>
     public void Renumber()

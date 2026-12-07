@@ -112,7 +112,7 @@
     <!-- Menus -->
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_Fichier">
-        <MenuItem Header="Ouvrir des _images…" Command="{Binding OpenImagesCommand}" InputGesture="Ctrl+O" />
+        <MenuItem Header="Ouvrir des _images ou un .cbz…" Command="{Binding OpenImagesCommand}" InputGesture="Ctrl+O" />
         <MenuItem Header="Ouvrir un _dossier…" Command="{Binding OpenFolderCommand}" InputGesture="Ctrl+Shift+O" />
         <Separator />
         <MenuItem Header="Ouvrir un _projet…" Command="{Binding OpenProjectCommand}" />
@@ -279,7 +279,7 @@
                      Text="Ouvrez le dossier d'un chapitre, lancez ① Analyser (gratuit), corrigez les cadres si besoin, puis ② Traduire. Vous relisez et validez chaque bulle avant l'export." />
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
             <Button Content="Ouvrir un dossier" Command="{Binding OpenFolderCommand}" Classes="accent" />
-            <Button Content="Ouvrir des images" Command="{Binding OpenImagesCommand}" />
+            <Button Content="Ouvrir des images ou un .cbz" Command="{Binding OpenImagesCommand}" />
             <Button Content="Options" Command="{Binding OpenOptionsCommand}" />
           </StackPanel>
         </StackPanel>
