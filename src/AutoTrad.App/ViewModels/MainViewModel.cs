@@ -1,3 +1,4 @@
+using AutoTrad.Core.Analysis;
 using System.Collections.ObjectModel;
 using AutoTrad.App.Views;
 using AutoTrad.Core.Models;
@@ -406,6 +407,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                                   SelectedPage.Model.Height > 0 ? SelectedPage.Model.Height : int.MaxValue);
     }
 
+    /// <summary>Nouvel angle pendant une rotation à la poignée.</summary>
+    public void SetAngle(BubbleViewModel bubble, double angle) => bubble.Angle = angle;
+
     public void EndEdit(BubbleViewModel bubble)
     {
         bubble.Edited = true;
@@ -446,11 +450,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var selected = SelectedBubbles.Select(b => b.Model).OrderBy(b => b.Index).ToList();
         if (selected.Count < 2) { StatusText = "Sélectionnez au moins deux bulles avec Ctrl+clic pour les fusionner."; return; }
         var merged = selected[0];
-        foreach (var other in selected.Skip(1))
-        {
-            merged.Bounds = Box.Union(merged.Bounds, other.Bounds);
-            SelectedPage.Model.Bubbles.Remove(other);
-        }
+        // Bulles penchées du même angle : le cadre fusionné garde cet angle ; sinon il est droit.
+        var angle = selected.All(b => Math.Abs(RotatedPatch.NormalizeAngle(b.Angle - merged.Angle)) < 1) ? merged.Angle : 0;
+        merged.Bounds = RotatedPatch.Union(selected.Select(b => (b.Bounds, b.Angle)), angle);
+        merged.Angle = angle;
+        foreach (var other in selected.Skip(1)) SelectedPage.Model.Bubbles.Remove(other);
         merged.Edited = true;
         merged.TranslatedText = "";
         merged.Validated = false;

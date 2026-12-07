@@ -66,7 +66,7 @@ public sealed class TranslationPipeline(
                 if (b.Width < MinBubbleSize || b.Height < MinBubbleSize) continue;
                 if (page.Bubbles.Any(x => x.Bounds.IoU(b) > 0.3 || Contains(x.Bounds, b))) continue; // déjà une bulle
                 var bubble = new Bubble { Bounds = b, Confidence = 1, Kind = BubbleKind.FreeText };
-                ReadFreeText(image, bubble);
+                ReadFreeText(image, bubble.Bounds, bubble);
                 if (bubble.SourceText.Count(char.IsLetter) >= 2) page.Bubbles.Add(bubble);
             }
             page.Renumber();
@@ -86,25 +86,36 @@ public sealed class TranslationPipeline(
         var removed = new List<Bubble>();
         foreach (var bubble in bubbles.ToList())
         {
-            bubble.Bounds = bubble.Bounds.Clamp(image.Width, image.Height);
-            if (bubble.Bounds.Width < MinBubbleSize || bubble.Bounds.Height < MinBubbleSize)
+            var rotated = RotatedPatch.IsRotated(bubble.Angle);
+            if (!rotated)
+            {
+                bubble.Angle = 0;
+                bubble.Bounds = bubble.Bounds.Clamp(image.Width, image.Height);
+            }
+            var visible = RotatedPatch.BoundingBox(bubble.Bounds, bubble.Angle).Clamp(image.Width, image.Height);
+            if (bubble.Bounds.Width < MinBubbleSize || bubble.Bounds.Height < MinBubbleSize
+                || visible.Width < MinBubbleSize || visible.Height < MinBubbleSize)
             {
                 removed.Add(bubble);
                 continue;
             }
+            // Cadre pivoté : on lit dans une vignette redressée, où le texte est horizontal.
+            using var patch = rotated ? RotatedPatch.Extract(image, bubble.Bounds, bubble.Angle) : null;
+            var source = patch?.Image ?? image;
+            var box = patch?.Local ?? bubble.Bounds;
             if (bubble.Kind == BubbleKind.Auto)
-                bubble.Kind = FreeText.LooksLikeBubble(image, bubble.Bounds) ? BubbleKind.Bubble : BubbleKind.FreeText;
+                bubble.Kind = FreeText.LooksLikeBubble(source, box) ? BubbleKind.Bubble : BubbleKind.FreeText;
             var previous = bubble.SourceText;
             string text;
             if (bubble.Kind == BubbleKind.FreeText)
             {
-                ReadFreeText(image, bubble);
+                ReadFreeText(source, box, bubble);
                 text = bubble.SourceText;
             }
             else
             {
-                using var shape = BubbleShape.Analyze(image, bubble.Bounds);
-                using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
+                using var shape = BubbleShape.Analyze(source, box);
+                using var crop = new Mat(source, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
                 text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
                 var measure = TextStyleDetector.Measure(shape.TextMask, shape.LetterHeight);
                 bubble.TextWeight = measure?.Weight ?? 0;
@@ -131,9 +142,9 @@ public sealed class TranslationPipeline(
     /// Lit un texte libre : choisit la couche de couleur qui isole le mieux les lettres (avec Tesseract,
     /// celle qui se lit le mieux), puis lit le texte. Renseigne SourceText, TextChannel et le style.
     /// </summary>
-    private void ReadFreeText(Mat image, Bubble bubble)
+    private void ReadFreeText(Mat image, Box frame, Bubble bubble)
     {
-        var b = FreeText.AnalysisBox(bubble.Bounds, image.Width, image.Height);
+        var b = FreeText.AnalysisBox(frame, image.Width, image.Height);
         using var roi = new Mat(image, new Rect(b.X, b.Y, b.Width, b.Height));
         string text;
         Mat mask;
@@ -197,18 +208,45 @@ public sealed class TranslationPipeline(
             .Where(b => !b.Skip && !string.IsNullOrWhiteSpace(b.TranslatedText) && (b.Validated || !onlyValidated))
             .ToList();
 
-        // Formes calculées sur l'image d'origine, avant tout effacement.
-        var shapes = bubbles.Select(b => b.Kind == BubbleKind.FreeText
-            ? BubbleShape.AnalyzeFree(image, b.Bounds, b.TextChannel)
-            : BubbleShape.Analyze(image, b.Bounds)).ToList();
+        // Cadres pivotés : vignettes redressées, extraites de l'image d'origine avant tout effacement.
+        var patches = bubbles.Select(b => RotatedPatch.IsRotated(b.Angle) ? RotatedPatch.Extract(image, b.Bounds, b.Angle) : null).ToList();
+        // Formes calculées sur l'image d'origine (ou la vignette), avant tout effacement.
+        var shapes = bubbles.Select((b, i) =>
+        {
+            var source = patches[i]?.Image ?? image;
+            var box = patches[i]?.Local ?? b.Bounds;
+            return b.Kind == BubbleKind.FreeText ? BubbleShape.AnalyzeFree(source, box, b.TextChannel) : BubbleShape.Analyze(source, box);
+        }).ToList();
         try
         {
-            foreach (var shape in shapes) eraser.Erase(image, shape);
+            for (var i = 0; i < bubbles.Count; i++)
+            {
+                if (patches[i] is { } patch)
+                {
+                    eraser.Erase(patch.Image, shapes[i]);
+                    patch.PasteChanges(image);
+                }
+                else eraser.Erase(image, shapes[i]);
+            }
 
             using var bitmap = SKBitmap.Decode(image.ImEncode(".png"));
             using (var canvas = new SKCanvas(bitmap))
             {
-                for (var i = 0; i < bubbles.Count; i++) renderer.Draw(canvas, bubbles[i].Bounds, bubbles[i].TranslatedText, shapes[i], bubbles[i].EffectiveStyle, bubbles[i].SourceText);
+                for (var i = 0; i < bubbles.Count; i++)
+                {
+                    var b = bubbles[i];
+                    if (patches[i] is { } patch)
+                    {
+                        // Texte écrit dans le repère du cadre, puis tourné du même angle.
+                        canvas.Save();
+                        canvas.Translate((float)patch.Center.X, (float)patch.Center.Y);
+                        canvas.RotateDegrees((float)patch.Angle);
+                        canvas.Translate(-patch.Image.Width / 2f, -patch.Image.Height / 2f);
+                        renderer.Draw(canvas, patch.Local, b.TranslatedText, shapes[i], b.EffectiveStyle, b.SourceText);
+                        canvas.Restore();
+                    }
+                    else renderer.Draw(canvas, b.Bounds, b.TranslatedText, shapes[i], b.EffectiveStyle, b.SourceText);
+                }
             }
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
             return data.ToArray();
@@ -216,6 +254,7 @@ public sealed class TranslationPipeline(
         finally
         {
             foreach (var shape in shapes) shape.Dispose();
+            foreach (var patch in patches) patch?.Dispose();
         }
     }
 

@@ -1,5 +1,7 @@
+using AutoTrad.Core.Analysis;
 using AutoTrad.Core.Models;
 using AutoTrad.Core.Rendering;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AutoTrad.App.ViewModels;
@@ -24,6 +26,39 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
             Model.Bounds = value;
             OnPropertyChanged(nameof(X)); OnPropertyChanged(nameof(Y));
             OnPropertyChanged(nameof(Width)); OnPropertyChanged(nameof(Height));
+        }
+    }
+
+    /// <summary>Rotation du cadre (degrés, sens horaire) pour un texte penché.</summary>
+    public double Angle
+    {
+        get => Model.Angle;
+        set
+        {
+            var a = Math.Round(RotatedPatch.NormalizeAngle(value), 1);
+            if (Math.Abs(a) < 0.1) a = 0;
+            if (Model.Angle == a) return;
+            Model.Angle = a;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AngleValue));
+            OnPropertyChanged(nameof(Rotation));
+        }
+    }
+
+    /// <summary>Rotation du cadre affiché sur l'image (autour de son centre).</summary>
+    public ITransform Rotation => new RotateTransform(Model.Angle);
+
+    /// <summary>Angle saisi dans la fiche de la bulle : le cadre est alors à relire.</summary>
+    public decimal? AngleValue
+    {
+        get => (decimal)Math.Round(Model.Angle, 1);
+        set
+        {
+            var before = Model.Angle;
+            Angle = (double)(value ?? 0);
+            if (Model.Angle == before) return;
+            Edited = true;
+            StyleChanged?.Invoke();
         }
     }
 

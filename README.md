@@ -85,6 +85,9 @@ dotnet run --project src/AutoTrad.App
    rien n'est envoyé à un service payant à cette étape.
 3. **Corriger les cadres** si la détection s'est trompée :
    - clic sur un cadre pour le sélectionner, glisser pour le déplacer, poignées d'angle pour l'agrandir ou le réduire ;
+   - **texte penché** : poignée ronde au-dessus du cadre sélectionné pour le faire pivoter (Maj : par pas de 15°),
+     ou champ **Angle** dans la fiche de la bulle. La relecture redresse le texte avant de le lire, et la traduction
+     est effacée puis écrite avec le même angle ;
    - **Supprimer** (Suppr) une fausse détection ;
    - **✎ Dessiner** un cadre autour d'une bulle oubliée ;
    - **Fusionner** (Ctrl+M) deux cadres sélectionnés avec Ctrl+clic, par exemple une bulle coupée en deux ;
