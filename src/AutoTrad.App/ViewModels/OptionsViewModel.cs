@@ -45,6 +45,7 @@ public sealed partial class OptionsViewModel : ObservableObject
 
     public string TessdataPath { get => Settings.TessdataPath; set { Settings.TessdataPath = value; OnPropertyChanged(); } }
     public string? BubbleModelPath { get => Settings.BubbleModelPath; set { Settings.BubbleModelPath = value; OnPropertyChanged(); } }
+    public bool FindFreeText { get => Settings.FindFreeText; set => Settings.FindFreeText = value; }
     public double DetectionConfidence { get => Settings.DetectionConfidence; set => Settings.DetectionConfidence = (float)value; }
 
     public string? FontPath { get => Settings.TextStyle.FontPath; set { Settings.TextStyle.FontPath = value; OnPropertyChanged(); OnPropertyChanged(nameof(FontStatus)); } }

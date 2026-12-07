@@ -23,6 +23,11 @@ public sealed class BubbleShape : IDisposable
     public double LetterHeight { get; }
     /// <summary>Nombre de lettres (composantes) détectées : 0 = bulle sans texte.</summary>
     public int LetterCount { get; }
+    /// <summary>Texte libre (hors bulle) : effet mesuré sur les lettres d'origine, sinon null.</summary>
+    public TextEffect? Effect { get; private init; }
+    /// <summary>Zone à effacer (relative au cadre) ; null = les lettres seules, dans l'intérieur de la bulle.</summary>
+    public Mat? EraseMask { get; private init; }
+    public bool IsFreeText => Effect is not null;
 
     private readonly int[] _left;
     private readonly int[] _right;
@@ -83,6 +88,27 @@ public sealed class BubbleShape : IDisposable
         }
         if (top < 0) return (Bounds.Y, Bounds.Bottom, Bounds.Y + Bounds.Height / 2f);
         return (Bounds.Y + top, Bounds.Y + bottom, Bounds.Y + (float)(sum / weight));
+    }
+
+    /// <summary>
+    /// Texte libre (titre, narration sur le dessin) : pas d'intérieur de bulle, tout le cadre est utilisable.
+    /// <paramref name="channel"/> = couche de couleur qui isole les lettres (voir <see cref="FreeText"/>) ;
+    /// null = choisie automatiquement.
+    /// </summary>
+    public static BubbleShape AnalyzeFree(Mat image, Box box, string? channel)
+    {
+        var b = FreeText.AnalysisBox(box, image.Width, image.Height);
+        using var roi = new Mat(image, new Rect(b.X, b.Y, Math.Max(1, b.Width), Math.Max(1, b.Height)));
+        var mask = channel is null ? FreeText.BestMask(roi).Mask : FreeText.LetterMask(roi, channel);
+        var effect = FreeText.MeasureEffect(roi, mask);
+        var letterHeight = FreeText.LetterHeight(mask, out var count);
+        var interior = new Mat(mask.Size(), MatType.CV_8UC1, Scalar.All(255));
+        var margin = Math.Max(2, (int)(Math.Min(b.Width, b.Height) * 0.03));
+        return new BubbleShape(b, interior, mask, Scalar.All(255), false, letterHeight, count, margin)
+        {
+            Effect = effect,
+            EraseMask = FreeText.EraseMask(mask, effect),
+        };
     }
 
     public static BubbleShape Analyze(Mat image, Box box, int safeMargin = -1)
@@ -249,5 +275,6 @@ public sealed class BubbleShape : IDisposable
     {
         Interior.Dispose();
         TextMask.Dispose();
+        EraseMask?.Dispose();
     }
 }

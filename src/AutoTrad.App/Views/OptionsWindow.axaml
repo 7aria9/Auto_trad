@@ -125,6 +125,12 @@
             <Slider Grid.Column="1" Minimum="0.1" Maximum="0.9" Value="{Binding DetectionConfidence}" />
             <TextBlock Grid.Column="2" Text="{Binding DetectionConfidence, StringFormat='{}{0:0.00}'}" VerticalAlignment="Center" HorizontalAlignment="Right" />
           </Grid>
+          <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto">
+            <TextBlock Classes="label" Text="Textes hors bulles" />
+            <CheckBox Grid.Column="1" Content="Chercher aussi les titres et textes sur le dessin (Claude)" IsChecked="{Binding FindFreeText}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint"
+                       Text="Pendant « Analyser » : une requête Claude par page (payant, clé Claude requise). Sans cette option, tracez un cadre avec « Dessiner » autour du texte : il est reconnu comme texte libre." />
+          </Grid>
           <TextBlock Classes="hint" Text="Chemins relatifs : par rapport au dossier du programme." />
         </StackPanel>
       </TabItem>

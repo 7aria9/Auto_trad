@@ -41,6 +41,10 @@
       <Setter Property="BorderBrush" Value="#9E9E9E" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <Style Selector="Border.bubble.free">
+      <Setter Property="BorderBrush" Value="#8E24AA" />
+      <Setter Property="Background" Value="#108E24AA" />
+    </Style>
     <Style Selector="Border.bubble.edited">
       <Setter Property="BorderBrush" Value="#FB8C00" />
       <Setter Property="Background" Value="#18FB8C00" />
@@ -238,6 +242,7 @@
                     <Border Classes="bubble"
                             Classes.validated="{Binding Validated}"
                             Classes.skip="{Binding Skip}"
+                            Classes.free="{Binding IsFreeText}"
                             Classes.edited="{Binding Edited}"
                             Classes.selected="{Binding IsSelected}"
                             Width="{Binding Width}" Height="{Binding Height}"
@@ -300,6 +305,9 @@
                   <TextBox Text="{Binding SourceText}" TextWrapping="Wrap" Watermark="Texte d'origine (OCR)" FontSize="12" Opacity="0.8" />
                   <TextBox Text="{Binding TranslatedText}" TextWrapping="Wrap" Watermark="Traduction" />
                   <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.KindChoices}" SelectedIndex="{Binding KindIndex}"
+                              MinWidth="110" FontSize="12"
+                              ToolTip.Tip="Bulle : texte noir sur fond clair. Texte libre : titre ou texte sur le dessin, couleurs, contour et halo reproduits." />
                     <TextBlock Text="Police" VerticalAlignment="Center" FontSize="12" Opacity="0.8" />
                     <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.StyleChoices}" SelectedIndex="{Binding StyleIndex}"
                               MinWidth="130" FontSize="12"

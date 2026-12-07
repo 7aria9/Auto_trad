@@ -23,7 +23,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _translator = _settings.Translator;
         _targetLanguage = _settings.Translation.TargetLanguage;
         StatusText = MissingSetupHint() ?? StatusText;
-        BubbleViewModel.StyleChanged += () => { if (ShowPreview) _ = RefreshImageAsync(); };
+        BubbleViewModel.StyleChanged += () =>
+        {
+            SelectedPage?.RefreshStatus();
+            if (ShowPreview) _ = RefreshImageAsync();
+        };
     }
 
     public bool HasPages => Pages.Count > 0;
@@ -344,7 +348,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void AddBubble(Box box)
     {
         if (SelectedPage is null || box.Width < 12 || box.Height < 12) return;
-        var bubble = new Bubble { Bounds = box, Confidence = 1, Edited = true };
+        var bubble = new Bubble { Bounds = box, Confidence = 1, Edited = true, Kind = BubbleKind.Auto };
         SelectedPage.Model.Bubbles.Add(bubble);
         SelectedPage.Model.Renumber();
         SelectedPage.Reload();

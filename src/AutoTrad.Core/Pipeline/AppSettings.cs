@@ -36,6 +36,8 @@ public sealed class AppSettings
     /// <summary>Modèle YOLO ONNX de détection de bulles (optionnel : sinon détection par contours).</summary>
     public string? BubbleModelPath { get; set; } = "models/bubbles.onnx";
     public float DetectionConfidence { get; set; } = 0.35f;
+    /// <summary>Chercher aussi les textes hors bulles (titres…) avec Claude pendant l'analyse : une requête payante par page.</summary>
+    public bool FindFreeText { get; set; }
 
     public TranslationOptions Translation { get; set; } = new();
     public TextStyle TextStyle { get; set; } = new();

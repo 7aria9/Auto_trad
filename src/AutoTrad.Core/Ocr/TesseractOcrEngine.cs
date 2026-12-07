@@ -33,6 +33,51 @@ public sealed class TesseractOcrEngine : IOcrEngine, IDisposable
         }
     }
 
+    /// <summary>
+    /// Lit un masque de lettres (blanc sur noir) et note la lecture : somme des confiances des mots
+    /// faits surtout de lettres. Sert à choisir la bonne couche de couleur pour un texte libre.
+    /// </summary>
+    public (string Text, double Score) ReadMask(Mat letterMask)
+    {
+        using var inverted = new Mat();
+        Cv2.BitwiseNot(letterMask, inverted);
+        // Lettres ramenées vers ~50 px de haut : Tesseract lit mieux, et bien plus vite sur les grands titres.
+        var height = Analysis.FreeText.LetterHeight(letterMask, out _);
+        var scale = height > 0 ? Math.Clamp(50 / height, 0.25, 2.0) : 1.0;
+        using var scaled = Math.Abs(scale - 1) > 0.05
+            ? inverted.Resize(new Size(), scale, scale, scale > 1 ? InterpolationFlags.Cubic : InterpolationFlags.Area)
+            : inverted.Clone();
+        using var padded = new Mat();
+        Cv2.CopyMakeBorder(scaled, padded, 20, 20, 20, 20, BorderTypes.Constant, Scalar.All(255));
+        var png = padded.ImEncode(".png");
+        lock (_lock)
+        {
+            using var pix = Pix.LoadFromMemory(png);
+            using var page = _engine.Process(pix);
+            var sb = new System.Text.StringBuilder();
+            double score = 0;
+            using var iter = page.GetIterator();
+            iter.Begin();
+            do
+            {
+                if (iter.IsAtBeginningOf(PageIteratorLevel.TextLine) && sb.Length > 0) sb.Append('\n');
+                var word = iter.GetText(PageIteratorLevel.Word)?.Trim();
+                if (string.IsNullOrEmpty(word)) continue;
+                var conf = iter.GetConfidence(PageIteratorLevel.Word);
+                // Titres stylisés : la confiance varie beaucoup même quand la lecture est juste ;
+                // on garde tout vrai mot (lettres surtout), on écarte les symboles isolés.
+                if (!TextCleanup.KeepWord(word, conf, MinWordConfidence) && !(word.Count(char.IsLetter) >= 3 && word.Count(char.IsLetter) >= 0.6 * word.Length))
+                    continue;
+                sb.Append(word).Append(' ');
+                // Seuls les vrais mots comptent : le bruit (« ere re ate ») ne doit pas faire gagner une couche.
+                var letters = word.Count(char.IsLetter);
+                if (letters >= 3 && letters >= 0.6 * word.Length && conf >= 45) score += conf * letters / 100.0;
+                else if (conf < 40) score -= 0.5;
+            } while (iter.Next(PageIteratorLevel.Word));
+            return (TextCleanup.Normalize(sb.ToString()), score);
+        }
+    }
+
     /// <summary>Relit mot par mot pour écarter les « mots » peu fiables (traits, bruit, morceaux de dessin).</summary>
     private string ReadWords(Page page)
     {

@@ -21,6 +21,16 @@ public static partial class TextCleanup
         return text;
     }
 
+    /// <summary>Retire les guillemets ou apostrophes isolés en début et fin (bruit fréquent sur les titres).</summary>
+    public static string TrimQuotes(string text)
+    {
+        var t = text.Trim();
+        var quotes = "'‘’\"“”`.,";
+        while (t.Length > 0 && quotes.Contains(t[0])) t = t[1..].TrimStart();
+        while (t.Length > 0 && "'‘’\"“”`,".Contains(t[^1])) t = t[..^1].TrimEnd();
+        return t;
+    }
+
     /// <summary>
     /// Décide si un mot lu par l'OCR est gardé : bonne confiance, ou mot composé surtout de lettres.
     /// Les symboles isolés (/, \, ~, —, «  ») viennent presque toujours du contour ou du dessin.

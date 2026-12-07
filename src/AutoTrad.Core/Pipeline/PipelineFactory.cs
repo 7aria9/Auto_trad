@@ -14,7 +14,12 @@ public static class PipelineFactory
         CreateOcr(s),
         CreateTranslatorOrPlaceholder(s),
         new OpenCvTextEraser(),
-        CreateRenderer(s));
+        CreateRenderer(s))
+    {
+        FreeTextFinder = s.FindFreeText && SecretStore.Get(SecretStore.AnthropicKey) is { } key
+            ? new ClaudeFreeTextFinder(key, s.ClaudeModel)
+            : null,
+    };
 
     public static TextRenderer CreateRenderer(AppSettings s) =>
         new(WithResolvedFont(s), FontFolders(s));
