@@ -77,6 +77,26 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         }
     }
 
+    /// <summary>Type de cadre, dans l'ordre de <see cref="BubbleKind"/>.</summary>
+    public static string[] KindChoices { get; } = ["Bulle", "Texte libre", "Auto"];
+
+    public int KindIndex
+    {
+        get => (int)Model.Kind;
+        set
+        {
+            if (value < 0 || (int)Model.Kind == value) return;
+            Model.Kind = (BubbleKind)value;
+            Model.TextChannel = null;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsFreeText));
+            Edited = true; // à relire avec la bonne méthode
+            StyleChanged?.Invoke();
+        }
+    }
+
+    public bool IsFreeText => Model.Kind == BubbleKind.FreeText;
+
     public string DetectedStyleText => Model.DetectedStyle == FontVariant.Auto
         ? "style non détecté"
         : "détecté : " + Model.DetectedStyle.Label().ToLowerInvariant();

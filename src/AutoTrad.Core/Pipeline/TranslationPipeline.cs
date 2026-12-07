@@ -25,6 +25,9 @@ public sealed class TranslationPipeline(
 
     public ITranslator Translator { get; set; } = translator;
 
+    /// <summary>Recherche optionnelle des textes hors bulles (titres, narration) pendant l'analyse.</summary>
+    public IFreeTextFinder? FreeTextFinder { get; set; }
+
     /// <summary>Étape 1 : détecte les bulles et lit leur texte.</summary>
     public PageDocument Analyze(string imagePath)
     {
@@ -55,24 +58,59 @@ public sealed class TranslationPipeline(
                 TextWeight = measures[i]?.Weight ?? 0, TextSlant = measures[i]?.Slant ?? 0,
             });
         }
+        if (FreeTextFinder is not null)
+        {
+            foreach (var box in FreeTextFinder.Find(image))
+            {
+                var b = box.Clamp(image.Width, image.Height);
+                if (b.Width < MinBubbleSize || b.Height < MinBubbleSize) continue;
+                if (page.Bubbles.Any(x => x.Bounds.IoU(b) > 0.3 || Contains(x.Bounds, b))) continue; // déjà une bulle
+                var bubble = new Bubble { Bounds = b, Confidence = 1, Kind = BubbleKind.FreeText };
+                ReadFreeText(image, bubble);
+                if (bubble.SourceText.Count(char.IsLetter) >= 2) page.Bubbles.Add(bubble);
+            }
+            page.Renumber();
+        }
         TextStyleDetector.Classify(page.Bubbles);
         return page;
     }
 
-    /// <summary>Relit le texte de bulles dont le cadre a été corrigé à la main.</summary>
+    /// <summary>
+    /// Relit le texte de bulles dont le cadre a été corrigé à la main. Les cadres vides ou minuscules
+    /// (sortis de l'image, par exemple) sont retirés de la page. Après l'appel, aucune de ces bulles
+    /// n'est plus marquée « modifiée ».
+    /// </summary>
     public void Reread(PageDocument page, IEnumerable<Bubble> bubbles)
     {
         using var image = LoadImage(page.ImagePath);
-        foreach (var bubble in bubbles)
+        var removed = new List<Bubble>();
+        foreach (var bubble in bubbles.ToList())
         {
             bubble.Bounds = bubble.Bounds.Clamp(image.Width, image.Height);
-            if (bubble.Bounds.Area == 0) continue;
-            using var shape = BubbleShape.Analyze(image, bubble.Bounds);
-            using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
-            var text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
-            var measure = TextStyleDetector.Measure(shape.TextMask, shape.LetterHeight);
-            bubble.TextWeight = measure?.Weight ?? 0;
-            bubble.TextSlant = measure?.Slant ?? 0;
+            if (bubble.Bounds.Width < MinBubbleSize || bubble.Bounds.Height < MinBubbleSize)
+            {
+                removed.Add(bubble);
+                continue;
+            }
+            if (bubble.Kind == BubbleKind.Auto)
+                bubble.Kind = FreeText.LooksLikeBubble(image, bubble.Bounds) ? BubbleKind.Bubble : BubbleKind.FreeText;
+            var previous = bubble.SourceText;
+            string text;
+            if (bubble.Kind == BubbleKind.FreeText)
+            {
+                ReadFreeText(image, bubble);
+                text = bubble.SourceText;
+            }
+            else
+            {
+                using var shape = BubbleShape.Analyze(image, bubble.Bounds);
+                using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
+                text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
+                var measure = TextStyleDetector.Measure(shape.TextMask, shape.LetterHeight);
+                bubble.TextWeight = measure?.Weight ?? 0;
+                bubble.TextSlant = measure?.Slant ?? 0;
+            }
+            bubble.SourceText = previous;
             if (text != bubble.SourceText)
             {
                 bubble.SourceText = text;
@@ -81,8 +119,56 @@ public sealed class TranslationPipeline(
             }
             bubble.Edited = false;
         }
+        if (removed.Count > 0)
+        {
+            page.Bubbles.RemoveAll(removed.Contains);
+            page.Renumber();
+        }
         TextStyleDetector.Classify(page.Bubbles);
     }
+
+    /// <summary>
+    /// Lit un texte libre : choisit la couche de couleur qui isole le mieux les lettres (avec Tesseract,
+    /// celle qui se lit le mieux), puis lit le texte. Renseigne SourceText, TextChannel et le style.
+    /// </summary>
+    private void ReadFreeText(Mat image, Bubble bubble)
+    {
+        var b = FreeText.AnalysisBox(bubble.Bounds, image.Width, image.Height);
+        using var roi = new Mat(image, new Rect(b.X, b.Y, b.Width, b.Height));
+        string text;
+        Mat mask;
+        string channel;
+        if (ocr is TesseractOcrEngine tesseract)
+        {
+            var reads = new Dictionary<Mat, string>();
+            (channel, mask) = FreeText.BestMask(roi, m =>
+            {
+                var (t, score) = tesseract.ReadMask(m);
+                reads[m] = t;
+                return score;
+            });
+            text = reads.TryGetValue(mask, out var t) ? t : tesseract.ReadMask(mask).Text;
+        }
+        else
+        {
+            (channel, mask) = FreeText.BestMask(roi);
+            text = ocr.Recognize(roi); // Claude lit l'image en couleur directement
+        }
+        using (mask)
+        {
+            bubble.TextChannel = channel;
+            bubble.SourceText = TextCleanup.TrimQuotes(text);
+            var measure = TextStyleDetector.Measure(mask, FreeText.LetterHeight(mask, out _));
+            bubble.TextWeight = measure?.Weight ?? 0;
+            bubble.TextSlant = measure?.Slant ?? 0;
+        }
+    }
+
+    private static bool Contains(Box outer, Box inner) =>
+        inner.X >= outer.X && inner.Y >= outer.Y && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
+
+    /// <summary>Taille minimale (px) d'un cadre de bulle.</summary>
+    public const int MinBubbleSize = 12;
 
     /// <summary>Une page a-t-elle des bulles encore sans traduction ?</summary>
     public static bool NeedsTranslation(PageDocument page) =>
@@ -112,7 +198,9 @@ public sealed class TranslationPipeline(
             .ToList();
 
         // Formes calculées sur l'image d'origine, avant tout effacement.
-        var shapes = bubbles.Select(b => BubbleShape.Analyze(image, b.Bounds)).ToList();
+        var shapes = bubbles.Select(b => b.Kind == BubbleKind.FreeText
+            ? BubbleShape.AnalyzeFree(image, b.Bounds, b.TextChannel)
+            : BubbleShape.Analyze(image, b.Bounds)).ToList();
         try
         {
             foreach (var shape in shapes) eraser.Erase(image, shape);
@@ -120,7 +208,7 @@ public sealed class TranslationPipeline(
             using var bitmap = SKBitmap.Decode(image.ImEncode(".png"));
             using (var canvas = new SKCanvas(bitmap))
             {
-                for (var i = 0; i < bubbles.Count; i++) renderer.Draw(canvas, bubbles[i].Bounds, bubbles[i].TranslatedText, shapes[i], bubbles[i].EffectiveStyle);
+                for (var i = 0; i < bubbles.Count; i++) renderer.Draw(canvas, bubbles[i].Bounds, bubbles[i].TranslatedText, shapes[i], bubbles[i].EffectiveStyle, bubbles[i].SourceText);
             }
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
             return data.ToArray();
@@ -135,6 +223,33 @@ public sealed class TranslationPipeline(
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
         File.WriteAllBytes(outputPath, RenderPng(page, onlyValidated));
+    }
+
+    /// <summary>
+    /// Exporte une page dans un dossier. Page fusionnée : recoupée en images aux noms et tailles d'origine
+    /// (01.png, 02.png…). Image seule : nom d'origine en .png. Retourne les fichiers écrits.
+    /// </summary>
+    public List<string> Export(PageDocument page, string outputFolder, bool onlyValidated = true)
+    {
+        Directory.CreateDirectory(outputFolder);
+        var png = RenderPng(page, onlyValidated);
+        var written = new List<string>();
+        if (page.Parts is { Count: > 0 })
+        {
+            foreach (var (part, data) in PageStitcher.Split(page, png))
+            {
+                var file = Path.Combine(outputFolder, Path.GetFileNameWithoutExtension(part.ImagePath) + ".png");
+                File.WriteAllBytes(file, data);
+                written.Add(file);
+            }
+        }
+        else
+        {
+            var file = Path.Combine(outputFolder, Path.GetFileNameWithoutExtension(page.ImagePath) + ".png");
+            File.WriteAllBytes(file, png);
+            written.Add(file);
+        }
+        return written;
     }
 
     /// <summary>Liste les images d'un dossier (ou le fichier seul), triées dans l'ordre naturel des chapitres.</summary>

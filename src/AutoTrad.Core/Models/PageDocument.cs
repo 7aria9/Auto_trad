@@ -38,6 +38,17 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
     }
 }
 
+/// <summary>Nature d'un cadre de texte.</summary>
+public enum BubbleKind
+{
+    /// <summary>Bulle de dialogue : fond clair, texte noir.</summary>
+    Bubble = 0,
+    /// <summary>Texte libre sur le dessin (titre, nom de technique, narration) : couleurs et contour reproduits.</summary>
+    FreeText = 1,
+    /// <summary>Cadre dessiné à la main : bulle ou texte libre, décidé à la relecture.</summary>
+    Auto = 2,
+}
+
 /// <summary>Une bulle de dialogue détectée, avec son texte d'origine et sa traduction.</summary>
 public sealed class Bubble
 {
@@ -52,6 +63,10 @@ public sealed class Bubble
     public bool Skip { get; set; }
     /// <summary>Cadre ajouté, déplacé ou redimensionné à la main : le texte est à relire.</summary>
     public bool Edited { get; set; }
+
+    public BubbleKind Kind { get; set; } = BubbleKind.Bubble;
+    /// <summary>Texte libre : couche de couleur qui isole les lettres (ex. « B+ »), trouvée à la lecture.</summary>
+    public string? TextChannel { get; set; }
 
     /// <summary>Épaisseur relative du trait du texte d'origine (0 = non mesurée).</summary>
     public double TextWeight { get; set; }
@@ -68,6 +83,18 @@ public sealed class Bubble
         Style != FontVariant.Auto ? Style : DetectedStyle == FontVariant.Auto ? FontVariant.Regular : DetectedStyle;
 }
 
+/// <summary>Une des images d'origine d'une page fusionnée (images mises bout à bout).</summary>
+public sealed class PagePart
+{
+    public string ImagePath { get; set; } = "";
+    /// <summary>Position et hauteur dans l'image fusionnée (px).</summary>
+    public int Y { get; set; }
+    public int Height { get; set; }
+    /// <summary>Taille d'origine, retrouvée à l'export.</summary>
+    public int OriginalWidth { get; set; }
+    public int OriginalHeight { get; set; }
+}
+
 /// <summary>Une page (image) et toutes ses bulles : c'est l'unité de travail sauvegardée.</summary>
 public sealed class PageDocument
 {
@@ -75,6 +102,8 @@ public sealed class PageDocument
     public int Width { get; set; }
     public int Height { get; set; }
     public List<Bubble> Bubbles { get; set; } = new();
+    /// <summary>Page fusionnée : les images d'origine, de haut en bas. Null pour une image seule.</summary>
+    public List<PagePart>? Parts { get; set; }
 
     /// <summary>Remet les bulles dans l'ordre de lecture (haut en bas, puis gauche à droite) et les renumérote.</summary>
     public void Renumber()

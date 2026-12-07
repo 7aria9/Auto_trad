@@ -14,6 +14,10 @@ public sealed class TextStyle
     public List<string> FallbackFamilies { get; set; } = ["Komika Hand", "Komika Axis", "Comic Neue", "Comic Sans MS"];
 
     public const string DefaultFamily = "Komika Text";
+
+    /// <summary>Famille pour les textes libres (titres, noms de techniques), plus grasse et plus « affiche ».</summary>
+    public string TitleFontFamily { get; set; } = "Komika Title";
+    public List<string> TitleFallbackFamilies { get; set; } = ["Komika Axis", "Komika Display", "Komika Text", "Comic Neue", "Comic Sans MS"];
     public bool UpperCase { get; set; } = true;
     public float MinFontSize { get; set; } = 10;
     public float MaxFontSize { get; set; } = 42;
@@ -42,21 +46,39 @@ public sealed class TextRenderer : IDisposable
 {
     private readonly TextStyle _style;
     private readonly FontLibrary _fonts;
+    private readonly FontLibrary _titleFonts;
 
     /// <param name="fontFolders">Dossiers où chercher les fichiers de police (en plus des polices installées).</param>
     public TextRenderer(TextStyle? style = null, IEnumerable<string>? fontFolders = null)
     {
         _style = style ?? new TextStyle();
-        _fonts = new FontLibrary(_style, fontFolders);
+        var folders = fontFolders?.ToList();
+        _fonts = new FontLibrary(_style, folders);
+        var title = new TextStyle
+        {
+            FontPath = null,
+            FontFamily = string.IsNullOrWhiteSpace(_style.TitleFontFamily) ? _style.FontFamily : _style.TitleFontFamily,
+            FallbackFamilies = (_style.TitleFallbackFamilies ?? []).ToList(),
+        };
+        _titleFonts = new FontLibrary(title, folders);
     }
 
     public FontLibrary Fonts => _fonts;
+    public FontLibrary TitleFonts => _titleFonts;
 
-    public void Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular)
+    public void Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
+        string? sourceText = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
+        if (shape?.Effect is { } effect)
+        {
+            var freeLayout = Layout(text, bubble, shape, variant, sourceText);
+            var ratio = shape.LetterHeight > 0 ? (float)(freeLayout.FontSize * 0.72 / shape.LetterHeight) : 1f;
+            DrawWithEffect(canvas, freeLayout, _titleFonts.Get(variant), effect, Math.Clamp(ratio, 0.4f, 1.5f));
+            return;
+        }
         var face = _fonts.Get(variant);
-        var layout = Layout(text, bubble, shape, variant);
+        var layout = Layout(text, bubble, shape, variant, sourceText);
 
         using var fill = face.CreatePaint(layout.FontSize);
         fill.Color = SKColor.Parse(_style.Color);
@@ -74,10 +96,16 @@ public sealed class TextRenderer : IDisposable
     }
 
     /// <summary>Calcule la mise en page : taille de police et position de chaque ligne.</summary>
-    public TextLayout Layout(string text, Box bubble, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular)
+    public TextLayout Layout(string text, Box bubble, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
+        string? sourceText = null)
     {
-        var face = _fonts.Get(variant);
-        if (_style.UpperCase) text = text.ToUpperInvariant();
+        var free = shape?.IsFreeText == true;
+        var face = free ? _titleFonts.Get(variant) : _fonts.Get(variant);
+        // Bulles : majuscules (style BD). Texte libre : même casse que l'original (« Heaven's Path » reste en casse titre).
+        var upper = free
+            ? sourceText is { Length: > 0 } src && src.Any(char.IsLetter) && !src.Any(char.IsLower)
+            : _style.UpperCase;
+        if (upper) text = text.ToUpperInvariant();
         text = KeepFrenchPunctuation(text);
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
@@ -87,7 +115,8 @@ public sealed class TextRenderer : IDisposable
         var (top, bottom, centerY) = shape?.VerticalExtent()
             ?? (bubble.Y + bubble.Height * _style.PaddingY, bubble.Bottom - bubble.Height * _style.PaddingY, bubble.Y + bubble.Height / 2f);
 
-        var maxSize = _style.MaxFontSize;
+        // Texte libre : pas de plafond fixe, seule la taille d'origine compte (un titre peut être très grand).
+        var maxSize = free ? Math.Max(_style.MaxFontSize, bubble.Height) : _style.MaxFontSize;
         if (shape is { LetterHeight: > 0 })
             maxSize = Math.Min(maxSize, (float)(shape.LetterHeight / 0.72 * _style.MaxScaleVsOriginal)); // hauteur des capitales ≈ 0,72 × taille
         maxSize = Math.Max(maxSize, _style.MinFontSize);
@@ -106,6 +135,48 @@ public sealed class TextRenderer : IDisposable
                ?? TryLayout(face, words, _style.MinFontSize, top, bottom, centerY, span)
                ?? ForcedLayout(face, words, bubble, centerY);
     }
+
+    /// <summary>
+    /// Texte libre : halo flou, contour épais puis remplissage en dégradé vertical, aux couleurs mesurées
+    /// sur le texte d'origine.
+    /// </summary>
+    private void DrawWithEffect(SKCanvas canvas, TextLayout layout, FontFace face, Analysis.TextEffect effect, float scale)
+    {
+        if (layout.Lines.Count == 0) return;
+        // Épaisseurs mesurées sur l'original, mises à l'échelle de la nouvelle taille de police.
+        var top = layout.Lines[0].Baseline - layout.FontSize * 0.75f;
+        var bottom = layout.Lines[^1].Baseline + layout.FontSize * 0.05f;
+        var outline = (float)effect.OutlineWidth * scale;
+        var halo = (float)effect.ShadowWidth * scale;
+
+        if (halo > 0)
+        {
+            using var shadow = face.CreatePaint(layout.FontSize);
+            shadow.Style = SKPaintStyle.Stroke;
+            shadow.StrokeJoin = SKStrokeJoin.Round;
+            shadow.StrokeWidth = 2 * (outline + halo * 0.6f);
+            shadow.Color = ToSk(effect.ShadowColor).WithAlpha(200);
+            shadow.MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(1, halo * 0.5f));
+            foreach (var line in layout.Lines) canvas.DrawText(line.Text, line.X, line.Baseline, shadow);
+        }
+        if (outline > 0)
+        {
+            using var stroke = face.CreatePaint(layout.FontSize);
+            stroke.Style = SKPaintStyle.Stroke;
+            stroke.StrokeJoin = SKStrokeJoin.Round;
+            stroke.StrokeWidth = 2 * outline;
+            stroke.Color = ToSk(effect.OutlineColor);
+            foreach (var line in layout.Lines) canvas.DrawText(line.Text, line.X, line.Baseline, stroke);
+        }
+        using var fill = face.CreatePaint(layout.FontSize);
+        fill.Style = SKPaintStyle.Fill;
+        fill.Shader = SKShader.CreateLinearGradient(new SKPoint(0, top), new SKPoint(0, bottom),
+            [ToSk(effect.TopColor), ToSk(effect.BottomColor)], SKShaderTileMode.Clamp);
+        foreach (var line in layout.Lines) canvas.DrawText(line.Text, line.X, line.Baseline, fill);
+    }
+
+    private static SKColor ToSk(OpenCvSharp.Scalar bgr) =>
+        new((byte)Math.Clamp(bgr.Val2, 0, 255), (byte)Math.Clamp(bgr.Val1, 0, 255), (byte)Math.Clamp(bgr.Val0, 0, 255));
 
     /// <summary>Essaie de placer les mots à cette taille, avec 1, 2, 3… lignes centrées verticalement.</summary>
     private TextLayout? TryLayout(FontFace face, string[] words, float size, float top, float bottom, float centerY, Func<float, float, (float L, float R)?> span)
@@ -206,5 +277,9 @@ public sealed class TextRenderer : IDisposable
         System.Text.RegularExpressions.Regex.Replace(text, @" +([!?:;»])", " $1")
             .Replace("« ", "« ");
 
-    public void Dispose() => _fonts.Dispose();
+    public void Dispose()
+    {
+        _fonts.Dispose();
+        _titleFonts.Dispose();
+    }
 }

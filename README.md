@@ -75,6 +75,10 @@ dotnet run --project src/AutoTrad.App
 ```
 
 1. **Ouvrir un dossier** (ou des images) : les pages sont triées dans l'ordre (1, 2, …, 10).
+   Avec plusieurs images, l'appli demande s'il faut les traiter **comme une seule image** : elles sont
+   alors mises bout à bout (l'une sous l'autre) et la détection se fait sur l'ensemble, pour les bulles
+   coupées entre deux images. À l'export, l'image traduite est recoupée aux mêmes endroits, avec les
+   noms et tailles d'origine. En ligne de commande : option `--fusion`.
 2. **① Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR Tesseract :
    rien n'est envoyé à un service payant à cette étape.
 3. **Corriger les cadres** si la détection s'est trompée :
@@ -151,6 +155,22 @@ disponible ligne par ligne. Ensuite :
 
 ![Styles détectés : en haut le texte d'origine, en bas la traduction](docs/styles-polices.png)
 
+### Textes hors bulles (titres, noms de techniques)
+
+Tracez un cadre avec **✎ Dessiner** autour du texte, puis **↻ Relire le texte** : si le cadre n'est pas
+une bulle blanche, il devient un **texte libre** (cadre violet ; modifiable dans la liste à côté de
+« Police »). Pour ces textes :
+
+- les lettres sont isolées en essayant plusieurs couches de couleur (Lab, HSV), avec un seuil global ou
+  local, et Tesseract garde celle qui se lit le mieux ;
+- l'effet est mesuré : dégradé vertical du remplissage, couleur et épaisseur du contour, halo ;
+- l'original (lettres, contour, halo) est effacé, le fond est reconstruit, puis la traduction est écrite
+  dans la police des titres (`TitleFontFamily`, « Komika Title » par défaut) avec le même effet, à la
+  taille d'origine et dans la même casse.
+
+Option : **Options › OCR et détection › Textes hors bulles** demande à Claude de repérer ces textes
+pendant l'analyse (une requête payante par page).
+
 La page de test `tests/AutoTrad.Core.Tests/Fixtures/webtoon-page.png` (générée par le script à côté)
 reproduit les cas difficiles : bulles qui se chevauchent, marge blanche entre deux cases, nuages blancs.
 
@@ -158,4 +178,4 @@ reproduit les cas difficiles : bulles qui se chevauchent, marge blanche entre de
 
 - Inpainting LaMa (ONNX) pour les bulles sur fond dessiné.
 - PaddleOCR en option pour les polices difficiles.
-- Détection du texte hors bulle (narrations, onomatopées) avec un modèle YOLO à plusieurs classes.
+- Détection locale (sans Claude) du texte hors bulle avec un modèle de détection de texte.
