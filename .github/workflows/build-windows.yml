@@ -24,8 +24,8 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      # Avant les tests : le test de lecture de la bulle « THE CALL OF THE MYRIAD SWORDS » utilise PaddleOCR.
-      - name: Modèles d'OCR (PaddleOCR et Tesseract)
+      # Avant les tests : les tests de lecture utilisent PaddleOCR, ceux d'effacement utilisent LaMa.
+      - name: Modèles locaux (PaddleOCR, Tesseract, LaMa)
         shell: pwsh
         run: ./tools/telecharger-modeles.ps1
 

@@ -1,3 +1,4 @@
+using AutoTrad.Core.Inpainting;
 using AutoTrad.Core.Ocr;
 using AutoTrad.Core.Pipeline;
 using AutoTrad.Core.Translation;
@@ -22,6 +23,8 @@ public sealed partial class OptionsViewModel : ObservableObject
     public string[] Efforts { get; } = ["low", "medium", "high"];
     public string[] OcrEngines { get; } = ["paddleocr", "tesseract", "claude"];
     public string OcrEngine { get => Settings.OcrEngine; set => Settings.OcrEngine = value; }
+    public string[] Erasers { get; } = ["lama", "opencv"];
+    public string Eraser { get => Settings.Eraser; set => Settings.Eraser = value; }
 
     [ObservableProperty] private string _claudeKey;
     [ObservableProperty] private string _deepLKey;
@@ -77,6 +80,8 @@ public sealed partial class OptionsViewModel : ObservableObject
         ? "✓ Données d'OCR trouvées" : "✗ eng.traineddata introuvable dans ce dossier";
     public string PaddleStatus => PaddleOcrEngine.ModelsExist(Settings.ResolvedPaddleModelPath)
         ? "✓ Modèles PaddleOCR trouvés" : "✗ Modèles PaddleOCR introuvables (models/paddleocr) : Tesseract est utilisé à la place";
+    public string LamaStatus => LamaTextEraser.ModelExists(Settings.ResolvedLamaModelPath)
+        ? "✓ Modèle LaMa trouvé" : "✗ Modèle LaMa introuvable (models/lama/lama.onnx) : l'inpainting OpenCV est utilisé à la place";
     public string ModelStatus => Settings.ResolvedBubbleModelPath is { } m && File.Exists(m)
         ? "✓ Modèle trouvé : détection YOLO" : "Aucun modèle : détection par contours (bulles blanches)";
 
@@ -95,6 +100,7 @@ public sealed partial class OptionsViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(TessdataStatus));
         OnPropertyChanged(nameof(PaddleStatus));
+        OnPropertyChanged(nameof(LamaStatus));
         OnPropertyChanged(nameof(ModelStatus));
         OnPropertyChanged(nameof(FontStatus));
     }

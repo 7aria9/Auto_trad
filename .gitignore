@@ -486,6 +486,7 @@ $RECYCLE.BIN/
 # Modèles téléchargés (lourds)
 models/tessdata/
 models/paddleocr/
+models/lama/
 models/*.onnx
 # Sorties de test
 sortie/

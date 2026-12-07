@@ -100,8 +100,9 @@
         </ScrollViewer>
       </TabItem>
 
-      <!-- OCR et détection -->
-      <TabItem Header="OCR et détection">
+      <!-- OCR, effacement et détection -->
+      <TabItem Header="OCR et effacement">
+        <ScrollViewer>
         <StackPanel Spacing="10" Margin="0,8,8,8">
           <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto">
             <TextBlock Classes="label" Text="Lecture du texte" />
@@ -109,6 +110,13 @@
             <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint"
                        Text="paddleocr : local et gratuit, lit aussi les lettres contourées et les fonds colorés (recommandé) · tesseract : local et gratuit, plus rapide mais moins fiable sur les polices stylisées · claude : lit l'image de chaque bulle (payant, clé Claude requise)" />
             <TextBlock Grid.Row="2" Grid.Column="1" Classes="hint" Text="{Binding PaddleStatus}" />
+          </Grid>
+          <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto">
+            <TextBlock Classes="label" Text="Effacement du texte" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Erasers}" SelectedItem="{Binding Eraser}" MinWidth="160" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint"
+                       Text="lama : IA locale et gratuite, redessine le fond sous les lettres (dessins, dégradés, titres) ; plus lent, une à deux secondes par bulle (recommandé) · opencv : instantané, mais le fond effacé reste flou s'il n'est pas uni. Les bulles à fond uni sont toujours repeintes directement." />
+            <TextBlock Grid.Row="2" Grid.Column="1" Classes="hint" Text="{Binding LamaStatus}" />
           </Grid>
           <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Classes="label" Text="Dossier tessdata" />
@@ -135,6 +143,7 @@
           </Grid>
           <TextBlock Classes="hint" Text="Chemins relatifs : par rapport au dossier du programme." />
         </StackPanel>
+        </ScrollViewer>
       </TabItem>
 
       <!-- Texte -->

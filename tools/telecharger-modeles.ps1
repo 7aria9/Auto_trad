@@ -1,6 +1,7 @@
-# Télécharge les modèles d'OCR locaux dans models/ :
+# Télécharge les modèles locaux dans models/ :
 #  - models/paddleocr/det.onnx et rec.onnx : PaddleOCR PP-OCRv6 small (Apache 2.0), lecture par défaut ;
-#  - models/tessdata/eng.traineddata : Tesseract anglais (tessdata_best), lecture de secours.
+#  - models/tessdata/eng.traineddata : Tesseract anglais (tessdata_best), lecture de secours ;
+#  - models/lama/lama.onnx : LaMa (Apache 2.0), effacement des lettres sur les fonds dessinés.
 # Usage (PowerShell, depuis la racine du dépôt) : ./tools/telecharger-modeles.ps1
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest est très lent avec la barre de progression
@@ -40,3 +41,21 @@ try {
 } finally { $zip.Dispose() }
 Remove-Item $wheel
 if (-not (Test-Path (Join-Path $paddle "det.onnx")) -or -not (Test-Path (Join-Path $paddle "rec.onnx"))) { throw "Modèles PaddleOCR absents du paquet." }
+
+# --- LaMa ---
+# Modèle ONNX publié par OpenCV Zoo (dossier models/inpainting_lama, licence Apache 2.0), figé sur un commit
+# et vérifié par son empreinte. C'est l'export ONNX de big-lama (github.com/advimman/lama).
+$lama = Join-Path $models "lama"
+New-Item -ItemType Directory -Force -Path $lama | Out-Null
+$lamaUrl = "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/inpainting_lama/inpainting_lama_2025jan.onnx"
+$lamaSha256 = "7df918ac3921d3daf0aae1d219776cf0dc4e4935f035af81841b40adcf74fdf2"
+$lamaFile = Join-Path $lama "lama.onnx"
+if ((Test-Path $lamaFile) -and ((Get-FileHash -Algorithm SHA256 $lamaFile).Hash.ToLowerInvariant() -eq $lamaSha256)) {
+    Write-Host "Déjà présent : $lamaFile"
+} else {
+    Write-Host "Téléchargement du modèle LaMa (~90 Mo) ..."
+    Invoke-WebRequest -Uri $lamaUrl -OutFile $lamaFile
+    $hash = (Get-FileHash -Algorithm SHA256 $lamaFile).Hash.ToLowerInvariant()
+    if ($hash -ne $lamaSha256) { Remove-Item $lamaFile; throw "Empreinte inattendue pour le modèle LaMa : $hash" }
+    Write-Host "OK : $lamaFile"
+}

@@ -38,6 +38,13 @@ public sealed class AppSettings
     public string OcrEngine { get; set; } = "paddleocr";
     /// <summary>Dossier des modèles PaddleOCR (det.onnx et rec.onnx).</summary>
     public string PaddleModelPath { get; set; } = "models/paddleocr";
+    /// <summary>
+    /// Effacement des lettres d'origine : lama (IA locale, redessine les fonds dessinés et dégradés ; recommandé) |
+    /// opencv (inpainting classique, instantané mais flou sur les fonds non unis). Fond uni : toujours repeint à la couleur du fond.
+    /// </summary>
+    public string Eraser { get; set; } = "lama";
+    /// <summary>Dossier du modèle LaMa (lama.onnx).</summary>
+    public string LamaModelPath { get; set; } = "models/lama";
     /// <summary>Version du format des réglages, pour faire évoluer les anciens fichiers (0 = avant décembre 2026).</summary>
     public int SettingsVersion { get; set; }
     public const int CurrentSettingsVersion = 1;
@@ -61,6 +68,7 @@ public sealed class AppSettings
     public string Resolve(string path) => Path.GetFullPath(path, BaseDirectory);
     [JsonIgnore] public string ResolvedTessdataPath => Resolve(TessdataPath);
     [JsonIgnore] public string ResolvedPaddleModelPath => Resolve(PaddleModelPath);
+    [JsonIgnore] public string ResolvedLamaModelPath => Resolve(LamaModelPath);
     [JsonIgnore] public string? ResolvedBubbleModelPath => string.IsNullOrWhiteSpace(BubbleModelPath) ? null : Resolve(BubbleModelPath);
     [JsonIgnore] public string? ResolvedFontPath => string.IsNullOrWhiteSpace(TextStyle.FontPath) ? null : Resolve(TextStyle.FontPath);
 
@@ -90,6 +98,8 @@ public sealed class AppSettings
         settings.Translation ??= new();
         settings.TextStyle ??= new();
         settings.TextStyle.FallbackFamilies ??= new();
+        if (string.IsNullOrWhiteSpace(settings.Eraser)) settings.Eraser = "lama";
+        if (string.IsNullOrWhiteSpace(settings.LamaModelPath)) settings.LamaModelPath = "models/lama";
         // Ancienne police par défaut : on passe aux polices Komika (Comic Sans reste en secours).
         if (settings.TextStyle.FontFamily is null or "" or "Comic Sans MS") settings.TextStyle.FontFamily = TextStyle.DefaultFamily;
         if (settings.SettingsVersion < 1)

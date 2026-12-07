@@ -13,13 +13,19 @@ public static class PipelineFactory
         CreateDetector(s),
         CreateOcr(s),
         CreateTranslatorOrPlaceholder(s),
-        new OpenCvTextEraser(),
+        CreateEraser(s),
         CreateRenderer(s))
     {
         FreeTextFinder = s.FindFreeText && SecretStore.Get(SecretStore.AnthropicKey) is { } key
             ? new ClaudeFreeTextFinder(key, s.ClaudeModel)
             : null,
     };
+
+    /// <summary>LaMa si choisi et si son modèle est là ; sinon l'inpainting OpenCV.</summary>
+    public static ITextEraser CreateEraser(AppSettings s) =>
+        s.Eraser.Equals("lama", StringComparison.OrdinalIgnoreCase) && LamaTextEraser.ModelExists(s.ResolvedLamaModelPath)
+            ? new LamaTextEraser(Path.Combine(s.ResolvedLamaModelPath, LamaTextEraser.ModelFile))
+            : new OpenCvTextEraser();
 
     public static TextRenderer CreateRenderer(AppSettings s) =>
         new(WithResolvedFont(s), FontFolders(s));
