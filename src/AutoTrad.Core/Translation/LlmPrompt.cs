@@ -7,7 +7,12 @@ namespace AutoTrad.Core.Translation;
 /// <summary>Prompt et lecture de réponse partagés par les moteurs LLM (Claude, Ollama).</summary>
 public static partial class LlmPrompt
 {
-    public static string System(TranslationOptions o)
+    public static string System(TranslationOptions o) => Build(o, single: false);
+
+    /// <summary>Prompt pour retraduire une seule bulle, avec toute la page et ses traductions actuelles en contexte.</summary>
+    public static string SystemOne(TranslationOptions o) => Build(o, single: true);
+
+    private static string Build(TranslationOptions o, bool single)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"You translate manhwa (webtoon) speech bubbles from {LanguageName(o.SourceLanguage)} to {LanguageName(o.TargetLanguage)}.");
@@ -21,12 +26,27 @@ public static partial class LlmPrompt
             foreach (var (k, v) in o.Glossary) sb.AppendLine($"- {k} => {v}");
         }
         if (!string.IsNullOrWhiteSpace(o.Context)) sb.AppendLine($"Series context: {o.Context}");
-        sb.AppendLine("Answer with only a JSON object of the form {\"translations\": [\"...\", \"...\"]} with exactly one translation per input line, in the same order. No other text.");
+        if (single)
+        {
+            sb.AppendLine("This time you are given the whole page, each line with its current translation (empty if it has none), and the number of ONE line to translate.");
+            sb.AppendLine("Translate only that line, from its source text (ignore its current translation, which may be outdated), and stay consistent with the other translations: names, terms, tone, formal or informal address.");
+            sb.AppendLine("Answer with only a JSON object of the form {\"translations\": [\"...\"]} containing exactly that one translation. No other text.");
+        }
+        else
+            sb.AppendLine("Answer with only a JSON object of the form {\"translations\": [\"...\", \"...\"]} with exactly one translation per input line, in the same order. No other text.");
         return sb.ToString();
     }
 
     public static string User(IReadOnlyList<string> texts) =>
         JsonSerializer.Serialize(new { lines = texts });
+
+    /// <summary>Message pour <see cref="SystemOne"/> : la page numérotée à partir de 1, et le numéro de la ligne à traduire.</summary>
+    public static string UserOne(IReadOnlyList<string> texts, IReadOnlyList<string> translations, int index) =>
+        JsonSerializer.Serialize(new
+        {
+            page = texts.Select((t, i) => new { n = i + 1, source = t, translation = i == index ? "" : translations[i] }),
+            translate_line = index + 1,
+        });
 
     /// <summary>Lit la réponse JSON du modèle, en tolérant un bloc ```json ou du texte autour.</summary>
     public static IReadOnlyList<string> ParseTranslations(string response, int expectedCount)

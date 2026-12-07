@@ -536,6 +536,13 @@
                         <TextBlock Text="{Binding Index, StringFormat='Bulle {0}'}" FontWeight="SemiBold" VerticalAlignment="Center" />
                       </StackPanel>
                       <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                        <Button Classes="warm" Padding="8,3" FontSize="12"
+                                Command="{Binding #BubbleList.((vm:MainViewModel)DataContext).TranslateBubbleCommand}"
+                                CommandParameter="{Binding}"
+                                IsEnabled="{Binding #BubbleList.((vm:MainViewModel)DataContext).IsIdle}"
+                                ToolTip.Tip="Traduit seulement cette bulle avec le moteur choisi, le reste de la page servant de contexte. Les autres bulles ne changent pas.">
+                          <StackPanel Classes="iconLabel"><PathIcon Data="{StaticResource Icon.Translate}" Width="13" Height="13" /><TextBlock Text="Traduire" /></StackPanel>
+                        </Button>
                         <CheckBox Content="Ignorer" IsChecked="{Binding Skip}" />
                         <CheckBox Content="Validée" IsChecked="{Binding Validated}" />
                       </StackPanel>

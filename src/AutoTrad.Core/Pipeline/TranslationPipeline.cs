@@ -200,6 +200,26 @@ public sealed class TranslationPipeline(
                 bubbles[i].TranslatedText = translations[i];
     }
 
+    /// <summary>
+    /// Traduit une seule bulle (texte modifié après la traduction, bulle oubliée…) ; les autres bulles ne changent pas
+    /// mais sont envoyées comme contexte, avec leurs traductions actuelles, quand le moteur sait s'en servir.
+    /// La bulle repasse « non validée ». Retourne false si le moteur n'a rien proposé (moteur manuel) : rien n'est modifié.
+    /// </summary>
+    public async Task<bool> TranslateBubbleAsync(PageDocument page, Bubble bubble, TranslationOptions options, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(bubble.SourceText))
+            throw new InvalidOperationException($"La bulle {bubble.Index} n'a pas de texte d'origine : relisez-la ou saisissez son texte.");
+        var bubbles = page.Bubbles.Where(b => b == bubble || (!b.Skip && !string.IsNullOrWhiteSpace(b.SourceText))).ToList();
+        var index = bubbles.IndexOf(bubble);
+        if (index < 0) throw new ArgumentException("Cette bulle n'appartient pas à la page.", nameof(bubble));
+        var text = await Translator.TranslateOneAsync(bubbles.Select(b => b.SourceText).ToList(),
+                                                      bubbles.Select(b => b.TranslatedText ?? "").ToList(), index, options, ct);
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        bubble.TranslatedText = text.Trim();
+        bubble.Validated = false;
+        return true;
+    }
+
     private readonly EraseCache _eraseCache = new();
 
     /// <summary>
