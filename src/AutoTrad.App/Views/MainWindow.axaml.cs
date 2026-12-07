@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Closed += (_, _) => (DataContext as IDisposable)?.Dispose();
         AddHandler(KeyDownEvent, OnWindowKeyDown, handledEventsToo: false);
+        InitScrollSync();
     }
 
     private MainViewModel? Vm => DataContext as MainViewModel;
