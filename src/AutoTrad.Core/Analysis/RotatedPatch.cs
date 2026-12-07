@@ -52,10 +52,32 @@ public sealed class RotatedPatch : IDisposable
         var h = Math.Max(1, frame.Height) + 2 * margin;
         var center = new Point2d(frame.X + frame.Width / 2.0, frame.Y + frame.Height / 2.0);
         var m = LocalToImage(center, angle, w, h);
+
+        // On ne tourne que la zone utile : WarpAffine refuse les images de plus de 32 767 px
+        // (pages fusionnées, chapitres .cbz), et c'est bien plus rapide.
+        var area = SourceArea(m, w, h, image.Width, image.Height);
+        using var source = new Mat(image, new Rect(area.X, area.Y, area.Width, area.Height));
+        using var local = m.Clone();
+        local.Set(0, 2, m.At<double>(0, 2) - area.X);
+        local.Set(1, 2, m.At<double>(1, 2) - area.Y);
         var patch = new Mat();
-        Cv2.WarpAffine(image, patch, m, new Size(w, h),
+        Cv2.WarpAffine(source, patch, local, new Size(w, h),
             InterpolationFlags.Cubic | InterpolationFlags.WarpInverseMap, BorderTypes.Replicate);
         return new RotatedPatch(patch, new Box(margin, margin, frame.Width, frame.Height), angle, center, m);
+    }
+
+    /// <summary>Zone de l'image couverte par la vignette (plus une marge pour l'interpolation), toujours non vide.</summary>
+    private static Box SourceArea(Mat localToImage, int w, int h, int imageWidth, int imageHeight)
+    {
+        double a = localToImage.At<double>(0, 0), b = localToImage.At<double>(0, 1), tx = localToImage.At<double>(0, 2);
+        double c = localToImage.At<double>(1, 0), d = localToImage.At<double>(1, 1), ty = localToImage.At<double>(1, 2);
+        var xs = new[] { tx, a * w + tx, b * h + tx, a * w + b * h + tx };
+        var ys = new[] { ty, c * w + ty, d * h + ty, c * w + d * h + ty };
+        var x0 = Math.Clamp((int)Math.Floor(xs.Min()) - 3, 0, imageWidth - 1);
+        var y0 = Math.Clamp((int)Math.Floor(ys.Min()) - 3, 0, imageHeight - 1);
+        var x1 = Math.Clamp((int)Math.Ceiling(xs.Max()) + 3, x0 + 1, imageWidth);
+        var y1 = Math.Clamp((int)Math.Ceiling(ys.Max()) + 3, y0 + 1, imageHeight);
+        return new Box(x0, y0, x1 - x0, y1 - y0);
     }
 
     /// <summary>Matrice vignette → image : rotation autour du centre du cadre.</summary>
