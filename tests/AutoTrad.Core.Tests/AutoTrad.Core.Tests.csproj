@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\fonts\*.otf" CopyToOutputDirectory="PreserveNewest" LinkBase="fonts" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

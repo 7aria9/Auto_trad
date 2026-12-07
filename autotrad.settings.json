@@ -17,7 +17,8 @@
   },
   "TextStyle": {
     "FontPath": null,
-    "FontFamily": "Comic Sans MS",
+    "FontFamily": "Komika Text",
+    "FallbackFamilies": [ "Komika Hand", "Komika Axis", "Comic Neue", "Comic Sans MS" ],
     "UpperCase": true,
     "MinFontSize": 10,
     "MaxFontSize": 42,

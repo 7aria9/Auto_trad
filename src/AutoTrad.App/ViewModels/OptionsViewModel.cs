@@ -47,8 +47,25 @@ public sealed partial class OptionsViewModel : ObservableObject
     public string? BubbleModelPath { get => Settings.BubbleModelPath; set { Settings.BubbleModelPath = value; OnPropertyChanged(); } }
     public double DetectionConfidence { get => Settings.DetectionConfidence; set => Settings.DetectionConfidence = (float)value; }
 
-    public string? FontPath { get => Settings.TextStyle.FontPath; set { Settings.TextStyle.FontPath = value; OnPropertyChanged(); } }
-    public string FontFamily { get => Settings.TextStyle.FontFamily; set => Settings.TextStyle.FontFamily = value; }
+    public string? FontPath { get => Settings.TextStyle.FontPath; set { Settings.TextStyle.FontPath = value; OnPropertyChanged(); OnPropertyChanged(nameof(FontStatus)); } }
+    public string FontFamily
+    {
+        get => Settings.TextStyle.FontFamily;
+        set { Settings.TextStyle.FontFamily = value.Trim(); OnPropertyChanged(nameof(FontStatus)); }
+    }
+
+    /// <summary>Police trouvée pour chaque variante (normal, gras, italique, gras italique).</summary>
+    public string FontStatus
+    {
+        get
+        {
+            var (found, description) = PipelineFactory.FontStatus(Settings);
+            return (found ? "✓ " : $"✗ « {Settings.TextStyle.FontFamily} » introuvable, police de secours. ") + description;
+        }
+    }
+
+    /// <summary>Dossier où déposer les polices (conservé lors des mises à jour de l'exe).</summary>
+    public string UserFontFolder => PipelineFactory.FontFolders(Settings)[1];
     public bool UpperCase { get => Settings.TextStyle.UpperCase; set => Settings.TextStyle.UpperCase = value; }
     public double MinFontSize { get => Settings.TextStyle.MinFontSize; set => Settings.TextStyle.MinFontSize = (float)value; }
     public double MaxFontSize { get => Settings.TextStyle.MaxFontSize; set => Settings.TextStyle.MaxFontSize = (float)value; }
@@ -74,5 +91,6 @@ public sealed partial class OptionsViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(TessdataStatus));
         OnPropertyChanged(nameof(ModelStatus));
+        OnPropertyChanged(nameof(FontStatus));
     }
 }

@@ -6,9 +6,14 @@ namespace AutoTrad.Core.Rendering;
 
 public sealed class TextStyle
 {
-    /// <summary>Chemin d'un fichier .ttf/.otf (police de BD conseillée). Sinon <see cref="FontFamily"/>.</summary>
+    /// <summary>Chemin d'un fichier .ttf/.otf choisi à la main : sa famille passe avant <see cref="FontFamily"/>.</summary>
     public string? FontPath { get; set; }
-    public string FontFamily { get; set; } = "Comic Sans MS";
+    /// <summary>Famille de police (dossier « fonts » ou polices installées). Les variantes gras/italique sont prises dans cette famille.</summary>
+    public string FontFamily { get; set; } = DefaultFamily;
+    /// <summary>Familles essayées si <see cref="FontFamily"/> est introuvable.</summary>
+    public List<string> FallbackFamilies { get; set; } = ["Komika Hand", "Komika Axis", "Comic Neue", "Comic Sans MS"];
+
+    public const string DefaultFamily = "Komika Text";
     public bool UpperCase { get; set; } = true;
     public float MinFontSize { get; set; } = 10;
     public float MaxFontSize { get; set; } = 42;
@@ -36,32 +41,31 @@ public sealed record TextLayout(float FontSize, IReadOnlyList<TextLine> Lines, f
 public sealed class TextRenderer : IDisposable
 {
     private readonly TextStyle _style;
-    private readonly SKTypeface _typeface;
+    private readonly FontLibrary _fonts;
 
-    public TextRenderer(TextStyle? style = null)
+    /// <param name="fontFolders">Dossiers où chercher les fichiers de police (en plus des polices installées).</param>
+    public TextRenderer(TextStyle? style = null, IEnumerable<string>? fontFolders = null)
     {
         _style = style ?? new TextStyle();
-        _typeface = (_style.FontPath is { Length: > 0 } p && File.Exists(p) ? SKTypeface.FromFile(p) : null)
-                    ?? SKTypeface.FromFamilyName(_style.FontFamily, SKFontStyle.Bold)
-                    ?? SKTypeface.Default;
+        _fonts = new FontLibrary(_style, fontFolders);
     }
 
-    public void Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null)
+    public FontLibrary Fonts => _fonts;
+
+    public void Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
-        var layout = Layout(text, bubble, shape);
+        var face = _fonts.Get(variant);
+        var layout = Layout(text, bubble, shape, variant);
 
-        using var fill = new SKPaint
-        {
-            IsAntialias = true, Typeface = _typeface, TextSize = layout.FontSize,
-            Color = SKColor.Parse(_style.Color), Style = SKPaintStyle.Fill,
-        };
-        using var stroke = new SKPaint
-        {
-            IsAntialias = true, Typeface = _typeface, TextSize = layout.FontSize,
-            Color = SKColors.White, Style = SKPaintStyle.Stroke,
-            StrokeWidth = _style.StrokeWidth, StrokeJoin = SKStrokeJoin.Round,
-        };
+        using var fill = face.CreatePaint(layout.FontSize);
+        fill.Color = SKColor.Parse(_style.Color);
+        fill.Style = SKPaintStyle.Fill;
+        using var stroke = face.CreatePaint(layout.FontSize);
+        stroke.Color = SKColors.White;
+        stroke.Style = SKPaintStyle.Stroke;
+        stroke.StrokeWidth = _style.StrokeWidth;
+        stroke.StrokeJoin = SKStrokeJoin.Round;
         foreach (var line in layout.Lines)
         {
             if (_style.StrokeWidth > 0) canvas.DrawText(line.Text, line.X, line.Baseline, stroke);
@@ -70,8 +74,9 @@ public sealed class TextRenderer : IDisposable
     }
 
     /// <summary>Calcule la mise en page : taille de police et position de chaque ligne.</summary>
-    public TextLayout Layout(string text, Box bubble, BubbleShape? shape = null)
+    public TextLayout Layout(string text, Box bubble, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular)
     {
+        var face = _fonts.Get(variant);
         if (_style.UpperCase) text = text.ToUpperInvariant();
         text = KeepFrenchPunctuation(text);
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -89,23 +94,23 @@ public sealed class TextRenderer : IDisposable
 
         TextLayout? best = null;
         float lo = _style.MinFontSize, hi = maxSize;
-        if (TryLayout(words, hi, top, bottom, centerY, span) is { } atMax) return atMax;
+        if (TryLayout(face, words, hi, top, bottom, centerY, span) is { } atMax) return atMax;
         while (hi - lo > 0.5f)
         {
             var size = (lo + hi) / 2;
-            var layout = TryLayout(words, size, top, bottom, centerY, span);
+            var layout = TryLayout(face, words, size, top, bottom, centerY, span);
             if (layout is not null) { best = layout; lo = size; }
             else hi = size;
         }
         return best
-               ?? TryLayout(words, _style.MinFontSize, top, bottom, centerY, span)
-               ?? ForcedLayout(words, bubble, centerY);
+               ?? TryLayout(face, words, _style.MinFontSize, top, bottom, centerY, span)
+               ?? ForcedLayout(face, words, bubble, centerY);
     }
 
     /// <summary>Essaie de placer les mots à cette taille, avec 1, 2, 3… lignes centrées verticalement.</summary>
-    private TextLayout? TryLayout(string[] words, float size, float top, float bottom, float centerY, Func<float, float, (float L, float R)?> span)
+    private TextLayout? TryLayout(FontFace face, string[] words, float size, float top, float bottom, float centerY, Func<float, float, (float L, float R)?> span)
     {
-        using var paint = new SKPaint { Typeface = _typeface, TextSize = size };
+        using var paint = face.CreatePaint(size);
         var lineHeight = size * _style.LineSpacing;
         var ascent = -paint.FontMetrics.Ascent;
         var capTop = size * 0.15f; // haut des capitales sous l'ascendante
@@ -154,10 +159,10 @@ public sealed class TextRenderer : IDisposable
     }
 
     /// <summary>Dernier recours : taille minimale, mots coupés, le texte peut déborder un peu.</summary>
-    private TextLayout ForcedLayout(string[] words, Box bubble, float centerY)
+    private TextLayout ForcedLayout(FontFace face, string[] words, Box bubble, float centerY)
     {
         var size = _style.MinFontSize;
-        using var paint = new SKPaint { Typeface = _typeface, TextSize = size };
+        using var paint = face.CreatePaint(size);
         var maxWidth = bubble.Width * 0.8f;
         var raw = new List<string>();
         var current = "";
@@ -201,5 +206,5 @@ public sealed class TextRenderer : IDisposable
         System.Text.RegularExpressions.Regex.Replace(text, @" +([!?:;»])", " $1")
             .Replace("« ", "« ");
 
-    public void Dispose() => _typeface.Dispose();
+    public void Dispose() => _fonts.Dispose();
 }

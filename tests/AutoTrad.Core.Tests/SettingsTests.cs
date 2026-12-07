@@ -32,6 +32,15 @@ public class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void Old_default_font_is_replaced_by_Komika()
+    {
+        File.WriteAllText(Path.Combine(_dir, AppSettings.FileName), """{ "TextStyle": { "FontFamily": "Comic Sans MS" } }""");
+        var s = AppSettings.Load();
+        Assert.Equal("Komika Text", s.TextStyle.FontFamily);
+        Assert.Contains("Comic Neue", s.TextStyle.FallbackFamilies);
+    }
+
+    [Fact]
     public void ApiKeys_ArePersistedOutsideTheSettingsFile()
     {
         SecretStore.Set("AUTOTRAD_TEST_KEY", "sk-secret-123");

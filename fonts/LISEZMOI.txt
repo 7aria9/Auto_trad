@@ -1,0 +1,17 @@
+Polices utilisées pour écrire les traductions
+==============================================
+
+AutoTrad écrit le texte avec la famille Komika (Apostrophic Labs) : « Komika Text » par défaut,
+en prenant la variante qui correspond au texte d'origine (normal, gras, italique, gras italique).
+
+Les polices Komika ne sont pas livrées avec l'appli : elles sont gratuites, mais leurs conditions
+(fichier readme de l'auteur) ne disent pas clairement qu'on peut les redistribuer dans un logiciel.
+Pour les utiliser :
+  1. Téléchargez « Komika Text » (et si vous voulez « Komika Hand », « Komika Axis »…),
+     par exemple sur 1001fonts.com ou fontsquirrel.com.
+  2. Décompressez les fichiers .ttf dans CE dossier « fonts » (à côté d'AutoTrad.exe),
+     ou dans %APPDATA%\AutoTrad\fonts (conservé lors des mises à jour), ou installez-les dans Windows.
+  3. Relancez AutoTrad : Options > Rendu indique quelle police est utilisée pour chaque variante.
+
+Tant que Komika est absente, AutoTrad utilise Comic Neue (livrée ici, licence SIL OFL, voir
+OFL-ComicNeue.txt).

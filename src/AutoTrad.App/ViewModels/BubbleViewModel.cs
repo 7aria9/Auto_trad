@@ -1,4 +1,5 @@
 using AutoTrad.Core.Models;
+using AutoTrad.Core.Rendering;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AutoTrad.App.ViewModels;
@@ -56,6 +57,29 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         get => Model.Edited;
         set { if (Model.Edited != value) { Model.Edited = value; OnPropertyChanged(); } }
     }
+
+    /// <summary>Choix de la police dans la liste : Auto (style détecté), Normal, Gras, Italique, Gras italique.</summary>
+    public static string[] StyleChoices { get; } =
+        Enum.GetValues<FontVariant>().Select(v => v.Label()).ToArray();
+
+    /// <summary>Levé quand l'utilisateur change le style d'une bulle (pour rafraîchir l'aperçu).</summary>
+    public static event Action? StyleChanged;
+
+    public int StyleIndex
+    {
+        get => (int)Model.Style;
+        set
+        {
+            if (value < 0 || (int)Model.Style == value) return;
+            Model.Style = (FontVariant)value;
+            OnPropertyChanged();
+            StyleChanged?.Invoke();
+        }
+    }
+
+    public string DetectedStyleText => Model.DetectedStyle == FontVariant.Auto
+        ? "style non détecté"
+        : "détecté : " + Model.DetectedStyle.Label().ToLowerInvariant();
 
     [ObservableProperty] private bool _isSelected;
 

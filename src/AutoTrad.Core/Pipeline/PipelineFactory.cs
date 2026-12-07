@@ -14,7 +14,21 @@ public static class PipelineFactory
         CreateOcr(s),
         CreateTranslatorOrPlaceholder(s),
         new OpenCvTextEraser(),
-        new TextRenderer(WithResolvedFont(s)));
+        CreateRenderer(s));
+
+    public static TextRenderer CreateRenderer(AppSettings s) =>
+        new(WithResolvedFont(s), FontFolders(s));
+
+    /// <summary>Dossiers de polices : « fonts » à côté de l'exe et %APPDATA%\AutoTrad\fonts.</summary>
+    public static IReadOnlyList<string> FontFolders(AppSettings s) =>
+        FontLibrary.DefaultFolders(s.BaseDirectory, AppSettings.UserDirectory);
+
+    /// <summary>La famille choisie est-elle trouvée, et quelle police sert pour chaque variante ?</summary>
+    public static (bool Found, string Description) FontStatus(AppSettings s)
+    {
+        using var fonts = new FontLibrary(WithResolvedFont(s), FontFolders(s));
+        return (fonts.HasPrimaryFamily, fonts.Describe());
+    }
 
     public static IOcrEngine CreateOcr(AppSettings s)
     {
