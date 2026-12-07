@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AutoTrad.Core.Rendering;
 
 namespace AutoTrad.Core.Models;
 
@@ -51,6 +52,20 @@ public sealed class Bubble
     public bool Skip { get; set; }
     /// <summary>Cadre ajouté, déplacé ou redimensionné à la main : le texte est à relire.</summary>
     public bool Edited { get; set; }
+
+    /// <summary>Épaisseur relative du trait du texte d'origine (0 = non mesurée).</summary>
+    public double TextWeight { get; set; }
+    /// <summary>Inclinaison du texte d'origine (positive = penché à droite).</summary>
+    public double TextSlant { get; set; }
+    /// <summary>Style détecté sur le texte d'origine (gras, italique…).</summary>
+    public FontVariant DetectedStyle { get; set; } = FontVariant.Auto;
+    /// <summary>Style choisi à la main ; <see cref="FontVariant.Auto"/> = style détecté.</summary>
+    public FontVariant Style { get; set; } = FontVariant.Auto;
+
+    /// <summary>Style réellement utilisé pour écrire la traduction.</summary>
+    [JsonIgnore]
+    public FontVariant EffectiveStyle =>
+        Style != FontVariant.Auto ? Style : DetectedStyle == FontVariant.Auto ? FontVariant.Regular : DetectedStyle;
 }
 
 /// <summary>Une page (image) et toutes ses bulles : c'est l'unité de travail sauvegardée.</summary>
@@ -68,7 +83,11 @@ public sealed class PageDocument
         for (var i = 0; i < Bubbles.Count; i++) Bubbles[i].Index = i + 1;
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     public static void SaveProject(string path, IEnumerable<PageDocument> pages) =>
         File.WriteAllText(path, JsonSerializer.Serialize(pages.ToList(), JsonOptions));

@@ -40,6 +40,18 @@ public partial class OptionsWindow : Window
         if (path is not null) Vm.FontPath = path;
     }
 
+    private void OnOpenFontFolder(object? sender, RoutedEventArgs e)
+    {
+        var folder = Vm.UserFontFolder;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception ex) { Title = "Options — " + folder + " : " + ex.Message; }
+        Vm.RefreshStatuses();
+    }
+
     private async Task<string?> PickFile(string title, string typeName, params string[] patterns)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

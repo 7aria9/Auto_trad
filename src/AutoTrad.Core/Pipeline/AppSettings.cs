@@ -76,6 +76,9 @@ public sealed class AppSettings
         settings ??= new AppSettings();
         settings.Translation ??= new();
         settings.TextStyle ??= new();
+        settings.TextStyle.FallbackFamilies ??= new();
+        // Ancienne police par défaut : on passe aux polices Komika (Comic Sans reste en secours).
+        if (settings.TextStyle.FontFamily is null or "" or "Comic Sans MS") settings.TextStyle.FontFamily = TextStyle.DefaultFamily;
         return settings;
     }
 

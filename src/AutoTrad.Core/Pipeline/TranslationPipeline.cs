@@ -33,6 +33,7 @@ public sealed class TranslationPipeline(
 
         var detections = detector.Detect(image);
         var texts = new string?[detections.Count];
+        var measures = new (double Weight, double Slant)?[detections.Count];
         // Lecture en parallèle (utile pour un OCR distant ; Tesseract se sérialise de lui-même).
         Parallel.For(0, detections.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
         {
@@ -41,6 +42,7 @@ public sealed class TranslationPipeline(
             if (shape.LetterCount < 2) return; // bulle vide ou faux positif
             using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
             texts[i] = ocr.Recognize(crop, shape.TextMask);
+            measures[i] = TextStyleDetector.Measure(shape.TextMask, shape.LetterHeight);
         });
 
         for (var i = 0; i < detections.Count; i++)
@@ -50,8 +52,10 @@ public sealed class TranslationPipeline(
             page.Bubbles.Add(new Bubble
             {
                 Index = page.Bubbles.Count + 1, Bounds = detections[i].Box, Confidence = detections[i].Confidence, SourceText = text,
+                TextWeight = measures[i]?.Weight ?? 0, TextSlant = measures[i]?.Slant ?? 0,
             });
         }
+        TextStyleDetector.Classify(page.Bubbles);
         return page;
     }
 
@@ -66,6 +70,9 @@ public sealed class TranslationPipeline(
             using var shape = BubbleShape.Analyze(image, bubble.Bounds);
             using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
             var text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
+            var measure = TextStyleDetector.Measure(shape.TextMask, shape.LetterHeight);
+            bubble.TextWeight = measure?.Weight ?? 0;
+            bubble.TextSlant = measure?.Slant ?? 0;
             if (text != bubble.SourceText)
             {
                 bubble.SourceText = text;
@@ -74,6 +81,7 @@ public sealed class TranslationPipeline(
             }
             bubble.Edited = false;
         }
+        TextStyleDetector.Classify(page.Bubbles);
     }
 
     /// <summary>Une page a-t-elle des bulles encore sans traduction ?</summary>
@@ -112,7 +120,7 @@ public sealed class TranslationPipeline(
             using var bitmap = SKBitmap.Decode(image.ImEncode(".png"));
             using (var canvas = new SKCanvas(bitmap))
             {
-                for (var i = 0; i < bubbles.Count; i++) renderer.Draw(canvas, bubbles[i].Bounds, bubbles[i].TranslatedText, shapes[i]);
+                for (var i = 0; i < bubbles.Count; i++) renderer.Draw(canvas, bubbles[i].Bounds, bubbles[i].TranslatedText, shapes[i], bubbles[i].EffectiveStyle);
             }
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
             return data.ToArray();

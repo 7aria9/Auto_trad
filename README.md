@@ -41,6 +41,15 @@ Au premier lancement, ouvrez **Options › Paramètres et clés d'API** pour sai
 (ou DeepL). Les réglages sont enregistrés dans `%APPDATA%\AutoTrad` et conservés d'une version à
 l'autre ; les clés y sont chiffrées pour votre compte Windows (DPAPI).
 
+### Polices Komika
+
+Les traductions sont écrites avec la famille **Komika** (« Komika Text » par défaut). Elle n'est pas
+livrée dans le zip : elle est gratuite, mais ses conditions ne disent pas clairement qu'on peut la
+redistribuer dans un logiciel. Téléchargez-la (1001fonts.com, fontsquirrel.com…), puis déposez les
+`.ttf` dans **Options › Texte › Dossier des polices** (`%APPDATA%\AutoTrad\fonts`), dans le dossier
+`fonts` à côté de l'exe, ou installez-les dans Windows. En attendant, Comic Neue (licence libre OFL,
+livrée) est utilisée.
+
 ## Installation depuis les sources
 
 1. Installer le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0).
@@ -75,7 +84,8 @@ dotnet run --project src/AutoTrad.App
    - **Fusionner** (Ctrl+M) deux cadres sélectionnés avec Ctrl+clic, par exemple une bulle coupée en deux ;
    - **↻ Relire le texte** (Ctrl+R) pour relire les cadres modifiés (en orange).
 4. **② Traduire** (F7) : seules les bulles sans traduction sont envoyées, vos corrections sont gardées.
-5. Relire à droite : corriger la traduction, cocher **Validée** (ou **Ignorer**).
+5. Relire à droite : corriger la traduction, cocher **Validée** (ou **Ignorer**). La liste **Police**
+   de chaque bulle montre le style détecté (normal, gras, italique, gras italique) et permet de le changer.
    Cadre rouge = à valider, vert = validée, orange = texte à relire.
 6. **Aperçu** (F6) pour voir le rendu final, **Enregistrer le projet** (Ctrl+S) pour reprendre plus tard.
 7. **Exporter** (Ctrl+E) : seules les bulles validées sont remplacées.
@@ -109,7 +119,8 @@ La ligne de commande lit les mêmes réglages.
 - `Translation.Glossary` : noms de personnages, techniques, guildes… toujours traduits pareil.
   Exemple : `{ "Hunter": "Chasseur", "Gate": "Portail" }`.
 - `Translation.Context` : contexte de la série (ton, tutoiement…), transmis à Claude/Ollama.
-- `TextStyle` : police (`FontPath` vers un .ttf de BD conseillé), majuscules, tailles min/max, contour blanc.
+- `TextStyle` : famille de police (`FontFamily`, « Komika Text » par défaut, puis `FallbackFamilies`),
+  fichier précis (`FontPath`, optionnel), majuscules, tailles min/max, contour blanc.
 
 ## Développement
 
@@ -132,7 +143,13 @@ disponible ligne par ligne. Ensuite :
   fiables sont écartés ;
 - l'effacement ne touche que les lettres ;
 - la traduction est écrite en suivant la forme de la bulle (lignes plus courtes en haut et en bas d'un
-  ovale), avec des lignes équilibrées et une taille plafonnée par celle du texte d'origine.
+  ovale), avec des lignes équilibrées et une taille plafonnée par celle du texte d'origine ;
+- le style du texte d'origine est mesuré (`TextStyleDetector`) : épaisseur du trait par rapport à la
+  hauteur des lettres pour le gras (comparée au texte courant de la page), inclinaison des traits
+  verticaux pour l'italique. La variante correspondante de la famille Komika est utilisée ; si elle
+  manque, le gras ou l'italique est simulé.
+
+![Styles détectés : en haut le texte d'origine, en bas la traduction](docs/styles-polices.png)
 
 La page de test `tests/AutoTrad.Core.Tests/Fixtures/webtoon-page.png` (générée par le script à côté)
 reproduit les cas difficiles : bulles qui se chevauchent, marge blanche entre deux cases, nuages blancs.

@@ -132,15 +132,20 @@
       <!-- Texte -->
       <TabItem Header="Texte">
         <StackPanel Spacing="10" Margin="0,8,8,8">
+          <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto,Auto">
+            <TextBlock Classes="label" Text="Famille de police" />
+            <TextBox Grid.Column="1" Text="{Binding FontFamily}" Watermark="Komika Text" />
+            <Button Grid.Column="2" Content="Dossier des polices" Click="OnOpenFontFolder" Margin="8,0,0,0"
+                    ToolTip.Tip="Déposez ici les fichiers .ttf de Komika (Komika Text, Komika Hand…), puis rouvrez Options." />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint"
+                       Text="Normal, gras, italique et gras italique sont pris dans cette famille, selon le style détecté de chaque bulle." />
+            <TextBlock Grid.Row="2" Grid.Column="1" Classes="hint" Text="{Binding FontStatus}" />
+          </Grid>
           <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Classes="label" Text="Fichier de police" />
-            <TextBox Grid.Column="1" Text="{Binding FontPath}" Watermark="Optionnel : .ttf / .otf de BD" />
+            <TextBox Grid.Column="1" Text="{Binding FontPath}" Watermark="Optionnel : un .ttf / .otf précis" />
             <Button Grid.Column="2" Content="Parcourir…" Click="OnBrowseFont" Margin="8,0,0,0" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="Sinon la police installée ci-dessous est utilisée." />
-          </Grid>
-          <Grid ColumnDefinitions="170,*">
-            <TextBlock Classes="label" Text="Police installée" />
-            <TextBox Grid.Column="1" Text="{Binding FontFamily}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="Sa famille passe avant celle ci-dessus ; ses variantes sont cherchées dans le même dossier." />
           </Grid>
           <CheckBox Content="Écrire en MAJUSCULES (style BD)" IsChecked="{Binding UpperCase}" Margin="170,0,0,0" />
           <Grid ColumnDefinitions="170,*,50">

@@ -23,6 +23,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _translator = _settings.Translator;
         _targetLanguage = _settings.Translation.TargetLanguage;
         StatusText = MissingSetupHint() ?? StatusText;
+        BubbleViewModel.StyleChanged += () => { if (ShowPreview) _ = RefreshImageAsync(); };
     }
 
     public bool HasPages => Pages.Count > 0;
@@ -87,6 +88,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ when _settings.OcrEngine == "claude" && SecretStore.Get(SecretStore.AnthropicKey) is null => "La lecture par Claude nécessite votre clé Claude (Options › Paramètres).",
             "claude" when SecretStore.Get(SecretStore.AnthropicKey) is null => "Ajoutez votre clé Claude dans Options › Paramètres pour traduire.",
             "deepl" when SecretStore.Get(SecretStore.DeepLKey) is null => "Ajoutez votre clé DeepL dans Options › Paramètres pour traduire.",
+            _ when !PipelineFactory.FontStatus(_settings).Found =>
+                $"Police « {_settings.TextStyle.FontFamily} » introuvable : déposez ses fichiers .ttf dans le dossier des polices (Options › Rendu). Comic Neue est utilisée en attendant.",
             _ => null,
         };
     }

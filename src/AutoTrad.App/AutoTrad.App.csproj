@@ -20,5 +20,6 @@
   <ItemGroup>
     <None Include="..\..\autotrad.settings.json" CopyToOutputDirectory="PreserveNewest" Link="autotrad.settings.json" />
     <None Include="..\..\models\**" Exclude="..\..\models\README.md" CopyToOutputDirectory="PreserveNewest" LinkBase="models" />
+    <None Include="..\..\fonts\**" CopyToOutputDirectory="PreserveNewest" LinkBase="fonts" />
   </ItemGroup>
 </Project>
