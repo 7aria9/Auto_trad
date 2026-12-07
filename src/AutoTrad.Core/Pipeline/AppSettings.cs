@@ -31,8 +31,16 @@ public sealed class AppSettings
     /// <summary>Chemins absolus, ou relatifs au dossier de l'exécutable.</summary>
     public string TessdataPath { get; set; } = "models/tessdata";
     public string OcrLanguage { get; set; } = "eng";
-    /// <summary>tesseract (local, gratuit) | claude (vision : plus fiable, payant, nécessite la clé Claude)</summary>
-    public string OcrEngine { get; set; } = "tesseract";
+    /// <summary>
+    /// paddleocr (local, gratuit, le plus fiable en local) | tesseract (local, gratuit) |
+    /// claude (vision : payant, nécessite la clé Claude)
+    /// </summary>
+    public string OcrEngine { get; set; } = "paddleocr";
+    /// <summary>Dossier des modèles PaddleOCR (det.onnx et rec.onnx).</summary>
+    public string PaddleModelPath { get; set; } = "models/paddleocr";
+    /// <summary>Version du format des réglages, pour faire évoluer les anciens fichiers (0 = avant décembre 2026).</summary>
+    public int SettingsVersion { get; set; }
+    public const int CurrentSettingsVersion = 1;
     /// <summary>Modèle YOLO ONNX de détection de bulles (optionnel : sinon détection par contours).</summary>
     public string? BubbleModelPath { get; set; } = "models/bubbles.onnx";
     public float DetectionConfidence { get; set; } = 0.35f;
@@ -52,6 +60,7 @@ public sealed class AppSettings
 
     public string Resolve(string path) => Path.GetFullPath(path, BaseDirectory);
     [JsonIgnore] public string ResolvedTessdataPath => Resolve(TessdataPath);
+    [JsonIgnore] public string ResolvedPaddleModelPath => Resolve(PaddleModelPath);
     [JsonIgnore] public string? ResolvedBubbleModelPath => string.IsNullOrWhiteSpace(BubbleModelPath) ? null : Resolve(BubbleModelPath);
     [JsonIgnore] public string? ResolvedFontPath => string.IsNullOrWhiteSpace(TextStyle.FontPath) ? null : Resolve(TextStyle.FontPath);
 
@@ -77,12 +86,19 @@ public sealed class AppSettings
             try { settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), JsonOptions); }
             catch (JsonException) { /* fichier abîmé : on repart des valeurs par défaut */ }
         }
-        settings ??= new AppSettings();
+        settings ??= new AppSettings { SettingsVersion = CurrentSettingsVersion };
         settings.Translation ??= new();
         settings.TextStyle ??= new();
         settings.TextStyle.FallbackFamilies ??= new();
         // Ancienne police par défaut : on passe aux polices Komika (Comic Sans reste en secours).
         if (settings.TextStyle.FontFamily is null or "" or "Comic Sans MS") settings.TextStyle.FontFamily = TextStyle.DefaultFamily;
+        if (settings.SettingsVersion < 1)
+        {
+            // Tesseract était le seul OCR local (et le choix par défaut) : on passe à PaddleOCR, bien plus fiable.
+            if (settings.OcrEngine is null or "" or "tesseract") settings.OcrEngine = "paddleocr";
+            settings.PaddleModelPath ??= "models/paddleocr";
+            settings.SettingsVersion = CurrentSettingsVersion;
+        }
         return settings;
     }
 

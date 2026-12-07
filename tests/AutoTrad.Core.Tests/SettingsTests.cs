@@ -32,6 +32,23 @@ public class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void Old_settings_switch_from_Tesseract_to_PaddleOcr_once()
+    {
+        File.WriteAllText(Path.Combine(_dir, AppSettings.FileName), """{ "OcrEngine": "tesseract" }""");
+        var s = AppSettings.Load();
+        Assert.Equal("paddleocr", s.OcrEngine);
+        Assert.Equal(AppSettings.CurrentSettingsVersion, s.SettingsVersion);
+
+        // Choisi ensuite à la main : Tesseract reste.
+        s.OcrEngine = "tesseract";
+        s.Save();
+        Assert.Equal("tesseract", AppSettings.Load().OcrEngine);
+        // Claude n'est jamais remplacé.
+        File.WriteAllText(Path.Combine(_dir, AppSettings.FileName), """{ "OcrEngine": "claude" }""");
+        Assert.Equal("claude", AppSettings.Load().OcrEngine);
+    }
+
+    [Fact]
     public void Old_default_font_is_replaced_by_Komika()
     {
         File.WriteAllText(Path.Combine(_dir, AppSettings.FileName), """{ "TextStyle": { "FontFamily": "Comic Sans MS" } }""");

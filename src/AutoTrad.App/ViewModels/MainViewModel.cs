@@ -2,6 +2,7 @@ using AutoTrad.Core.Analysis;
 using System.Collections.ObjectModel;
 using AutoTrad.App.Views;
 using AutoTrad.Core.Models;
+using AutoTrad.Core.Ocr;
 using AutoTrad.Core.Pipeline;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
@@ -89,7 +90,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Ce qui manque pour pouvoir traduire, ou null si tout est prêt.</summary>
     private string? MissingSetupHint()
     {
-        if (_settings.OcrEngine == "tesseract" && !File.Exists(Path.Combine(_settings.ResolvedTessdataPath, _settings.OcrLanguage + ".traineddata")))
+        var tessdataFound = File.Exists(Path.Combine(_settings.ResolvedTessdataPath, _settings.OcrLanguage + ".traineddata"));
+        var paddleFound = PaddleOcrEngine.ModelsExist(_settings.ResolvedPaddleModelPath);
+        if ((_settings.OcrEngine == "tesseract" && !tessdataFound) || (_settings.OcrEngine == "paddleocr" && !paddleFound && !tessdataFound))
             return "Données d'OCR introuvables : indiquez le dossier tessdata dans Options › Paramètres.";
         return _settings.Translator switch
         {
