@@ -54,6 +54,11 @@ public sealed class Bubble
 {
     public int Index { get; set; }
     public Box Bounds { get; set; }
+    /// <summary>
+    /// Rotation du cadre en degrés autour de son centre (positif = sens des aiguilles d'une montre),
+    /// pour un texte penché. <see cref="Bounds"/> est le cadre avant rotation.
+    /// </summary>
+    public double Angle { get; set; }
     public float Confidence { get; set; }
     public string SourceText { get; set; } = "";
     public string TranslatedText { get; set; } = "";

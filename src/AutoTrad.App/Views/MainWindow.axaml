@@ -73,6 +73,18 @@
       <Setter Property="BorderThickness" Value="3" />
       <Setter Property="CornerRadius" Value="8" />
     </Style>
+    <Style Selector="Border.handle.rotate">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Rectangle.rotStem">
+      <Setter Property="Width" Value="2" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Fill" Value="#38BDF8" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
     <Style Selector="Panel#Overlay.drawing">
       <Setter Property="Cursor" Value="Cross" />
     </Style>
@@ -418,6 +430,7 @@
                             Classes.edited="{Binding Edited}"
                             Classes.selected="{Binding IsSelected}"
                             Width="{Binding Width}" Height="{Binding Height}"
+                            RenderTransform="{Binding Rotation}"
                             Cursor="SizeAll"
                             PointerPressed="OnBubblePressed">
                       <Panel>
@@ -438,6 +451,14 @@
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-6,0,0,-6" PointerPressed="OnHandlePressed" />
                         <Border Classes="handle" Tag="se" IsVisible="{Binding IsSelected}" Cursor="BottomRightCorner"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-6,-6" PointerPressed="OnHandlePressed" />
+                        <!-- Poignée de rotation, au-dessus du cadre (texte penché) -->
+                        <Rectangle Classes="rotStem" IsVisible="{Binding IsSelected}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-24,0,0" />
+                        <Border Classes="handle rotate" Tag="rot" IsVisible="{Binding IsSelected}" Cursor="Hand"
+                                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-44,0,0" PointerPressed="OnHandlePressed"
+                                ToolTip.Tip="Faire pivoter le cadre pour un texte penché (Maj : par pas de 15°)">
+                          <PathIcon Data="{StaticResource Icon.Reread}" Width="12" Height="12" Foreground="#38BDF8" />
+                        </Border>
                       </Panel>
                     </Border>
                   </DataTemplate>
@@ -524,6 +545,13 @@
                                 MinWidth="130" FontSize="12"
                                 ToolTip.Tip="Variante Komika utilisée pour écrire la traduction. Auto = celle du texte d'origine." />
                       <TextBlock Text="{Binding DetectedStyleText}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="Angle" VerticalAlignment="Center" FontSize="12" Classes="muted" />
+                      <NumericUpDown Value="{Binding AngleValue}" Minimum="-180" Maximum="180" Increment="1" FormatString="0.#"
+                                     MinWidth="110" FontSize="12"
+                                     ToolTip.Tip="Rotation du cadre en degrés pour un texte penché (sens horaire). 0 = cadre droit. Aussi avec la poignée ronde au-dessus du cadre." />
+                      <TextBlock Text="°" VerticalAlignment="Center" FontSize="12" Classes="muted" />
                     </StackPanel>
                   </StackPanel>
                 </Border>

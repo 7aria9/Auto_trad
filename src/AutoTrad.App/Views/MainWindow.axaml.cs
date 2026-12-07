@@ -8,13 +8,14 @@ namespace AutoTrad.App.Views;
 
 public partial class MainWindow : Window
 {
-    private enum DragKind { None, Move, Resize, Draw }
+    private enum DragKind { None, Move, Resize, Rotate, Draw }
 
     private DragKind _drag;
     private BubbleViewModel? _dragBubble;
     private string _handle = "";
     private Point _dragStart;
     private Box _startBounds;
+    private double _startAngle;
     private bool _moved;
 
     public MainWindow()
@@ -39,12 +40,12 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>Poignée d'angle : début de redimensionnement.</summary>
+    /// <summary>Poignée d'angle : début de redimensionnement ; poignée ronde du haut : rotation.</summary>
     private void OnHandlePressed(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not Control { DataContext: BubbleViewModel bubble, Tag: string handle }) return;
         _handle = handle;
-        StartDrag(DragKind.Resize, bubble, e);
+        StartDrag(handle == "rot" ? DragKind.Rotate : DragKind.Resize, bubble, e);
         e.Handled = true;
     }
 
@@ -74,6 +75,7 @@ public partial class MainWindow : Window
         _dragBubble = bubble;
         _dragStart = e.GetPosition(Overlay);
         _startBounds = bubble.Bounds;
+        _startAngle = bubble.Angle;
         _moved = false;
         e.Pointer.Capture(Overlay);
     }
@@ -99,7 +101,10 @@ public partial class MainWindow : Window
                 vm.SetBounds(_dragBubble, _startBounds with { X = _startBounds.X + dx, Y = _startBounds.Y + dy });
                 break;
             case DragKind.Resize when _dragBubble is not null:
-                vm.SetBounds(_dragBubble, Resize(_startBounds, _handle, dx, dy));
+                vm.SetBounds(_dragBubble, Resize(_startBounds, _startAngle, _handle, p.X - _dragStart.X, p.Y - _dragStart.Y));
+                break;
+            case DragKind.Rotate when _dragBubble is not null:
+                vm.SetAngle(_dragBubble, RotationAngle(_startBounds, p, e.KeyModifiers.HasFlag(KeyModifiers.Shift)));
                 break;
         }
     }
@@ -113,7 +118,8 @@ public partial class MainWindow : Window
             DrawPreview.IsVisible = false;
             vm.AddBubble(new Box((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height));
         }
-        else if (_dragBubble is not null && (_moved || _drag == DragKind.Resize) && _dragBubble.Bounds != _startBounds)
+        else if (_dragBubble is not null && (_moved || _drag != DragKind.Move)
+                 && (_dragBubble.Bounds != _startBounds || _dragBubble.Angle != _startAngle))
         {
             vm.EndEdit(_dragBubble);
         }
@@ -122,14 +128,43 @@ public partial class MainWindow : Window
         e.Pointer.Capture(null);
     }
 
-    private static Box Resize(Box b, string handle, int dx, int dy)
+    /// <summary>
+    /// Redimensionne par une poignée d'angle. Cadre pivoté : le déplacement de la souris est ramené
+    /// dans le repère du cadre, et le coin opposé reste en place à l'écran.
+    /// </summary>
+    private static Box Resize(Box b, double angle, string handle, double dx, double dy)
     {
-        int left = b.X, top = b.Y, right = b.Right, bottom = b.Bottom;
-        if (handle.Contains('w')) left = Math.Min(left + dx, right - 12);
-        if (handle.Contains('e')) right = Math.Max(right + dx, left + 12);
-        if (handle.Contains('n')) top = Math.Min(top + dy, bottom - 12);
-        if (handle.Contains('s')) bottom = Math.Max(bottom + dy, top + 12);
-        return new Box(left, top, right - left, bottom - top);
+        var r = angle * Math.PI / 180;
+        double c = Math.Cos(r), s = Math.Sin(r);
+        var ldx = dx * c + dy * s;
+        var ldy = -dx * s + dy * c;
+        double left = -b.Width / 2.0, right = b.Width / 2.0, top = -b.Height / 2.0, bottom = b.Height / 2.0;
+        if (handle.Contains('w')) left = Math.Min(left + ldx, right - 12);
+        if (handle.Contains('e')) right = Math.Max(right + ldx, left + 12);
+        if (handle.Contains('n')) top = Math.Min(top + ldy, bottom - 12);
+        if (handle.Contains('s')) bottom = Math.Max(bottom + ldy, top + 12);
+        // Nouveau centre : décalage du centre dans le repère du cadre, tourné vers l'image.
+        double mx = (left + right) / 2, my = (top + bottom) / 2;
+        var cx = b.X + b.Width / 2.0 + mx * c - my * s;
+        var cy = b.Y + b.Height / 2.0 + mx * s + my * c;
+        var w = (int)Math.Round(right - left);
+        var h = (int)Math.Round(bottom - top);
+        return new Box((int)Math.Round(cx - w / 2.0), (int)Math.Round(cy - h / 2.0), w, h);
+    }
+
+    /// <summary>
+    /// Angle donné par la poignée de rotation (au-dessus du cadre) : direction du centre vers la souris.
+    /// Arrondi au demi-degré, collé à 0° tout près de l'horizontale ; Maj = pas de 15°.
+    /// </summary>
+    private static double RotationAngle(Box b, Point p, bool snap15)
+    {
+        var cx = b.X + b.Width / 2.0;
+        var cy = b.Y + b.Height / 2.0;
+        var angle = Math.Atan2(p.Y - cy, p.X - cx) * 180 / Math.PI + 90;
+        if (angle > 180) angle -= 360;
+        if (snap15) return Math.Round(angle / 15) * 15;
+        angle = Math.Round(angle * 2) / 2;
+        return Math.Abs(angle) < 1.5 ? 0 : angle;
     }
 
     private static Rect Normalize(Point a, Point b) =>
