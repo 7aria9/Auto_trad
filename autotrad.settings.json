@@ -6,7 +6,9 @@
   "OllamaEndpoint": "http://localhost:11434",
   "TessdataPath": "models/tessdata",
   "OcrLanguage": "eng",
-  "OcrEngine": "tesseract",
+  "OcrEngine": "paddleocr",
+  "PaddleModelPath": "models/paddleocr",
+  "SettingsVersion": 1,
   "BubbleModelPath": "models/bubbles.onnx",
   "DetectionConfidence": 0.35,
   "Translation": {

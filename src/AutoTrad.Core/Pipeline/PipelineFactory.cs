@@ -43,6 +43,10 @@ public static class PipelineFactory
                     ?? throw new InvalidOperationException("La lecture par Claude nécessite la clé Claude : renseignez-la dans Options."),
                 s.ClaudeModel);
 
+        // PaddleOCR si ses modèles sont là ; sinon Tesseract (toujours livré) prend le relais.
+        if (s.OcrEngine.Equals("paddleocr", StringComparison.OrdinalIgnoreCase) && PaddleOcrEngine.ModelsExist(s.ResolvedPaddleModelPath))
+            return new PaddleOcrEngine(s.ResolvedPaddleModelPath);
+
         var tessdata = s.ResolvedTessdataPath;
         if (!File.Exists(Path.Combine(tessdata, s.OcrLanguage + ".traineddata")))
             throw new FileNotFoundException(

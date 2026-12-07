@@ -11,7 +11,7 @@ le texte d'origine et écrit la traduction à sa place.
 | Étape | Outil | Local ? |
 |---|---|---|
 | Détection des bulles | Modèle YOLO ONNX (optionnel) via ONNX Runtime, sinon détection par contours OpenCV | Oui |
-| OCR (anglais) | Tesseract 5, ou **Claude (vision)** en option pour les polices difficiles | Tesseract : oui. Claude : API |
+| OCR (anglais) | **PaddleOCR** (PP-OCRv6, via ONNX Runtime) par défaut, Tesseract 5 en secours, ou **Claude (vision)** en option | PaddleOCR et Tesseract : oui. Claude : API |
 | Traduction | **Claude** (par défaut), **DeepL**, ou **Ollama** | Claude/DeepL : API. Ollama : 100 % local |
 | Effacement du texte | OpenCV (repeint du fond uni, sinon inpainting) | Oui |
 | Écriture de la traduction | SkiaSharp, taille de police ajustée à la bulle | Oui |
@@ -21,7 +21,7 @@ le texte d'origine et écrit la traduction à sa place.
 ```
 src/AutoTrad.Core    Bibliothèque : tout le pipeline (réutilisable)
   Detection/         ContourBubbleDetector, YoloBubbleDetector (ONNX, découpe des longues bandes)
-  Ocr/               TesseractOcrEngine + nettoyage du texte
+  Ocr/               PaddleOcrEngine, TesseractOcrEngine (+ OutlinedText), ClaudeVisionOcr, nettoyage du texte
   Translation/       ClaudeTranslator, DeepLTranslator, OllamaTranslator, ManualTranslator
   Inpainting/        OpenCvTextEraser (efface sans toucher au contour de la bulle)
   Rendering/         TextRenderer (retour à la ligne, taille auto, typographie française)
@@ -53,8 +53,8 @@ livrée) est utilisée.
 ## Installation depuis les sources
 
 1. Installer le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0).
-2. Télécharger les données d'OCR anglais : `./tools/telecharger-modeles.ps1`
-   (ou placer `eng.traineddata` dans `models/tessdata/`).
+2. Télécharger les modèles d'OCR (PaddleOCR et Tesseract anglais) : `./tools/telecharger-modeles.ps1`
+   (voir `models/README.md`).
 3. *(Optionnel)* Placer un modèle YOLO de détection de bulles exporté en ONNX dans `models/bubbles.onnx`
    (`yolo export model=bulles.pt format=onnx`). Sans modèle, la détection par contours est utilisée :
    elle marche bien sur les bulles blanches, moins sur les bulles colorées ou les textes hors bulle.
@@ -81,7 +81,7 @@ dotnet run --project src/AutoTrad.App
    noms et tailles d'origine. En ligne de commande : option `--fusion`.
    Un chapitre **.cbz** (zip d'images) s'ouvre directement : toutes ses images sont mises bout à bout
    sans poser la question, et l'export crée un `.cbz` traduit (`nom_FR.cbz`, mêmes noms et ordre d'images).
-2. **① Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR Tesseract :
+2. **① Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR local (PaddleOCR ou Tesseract) :
    rien n'est envoyé à un service payant à cette étape.
 3. **Corriger les cadres** si la détection s'est trompée :
    - clic sur un cadre pour le sélectionner, glisser pour le déplacer, poignées d'angle pour l'agrandir ou le réduire ;
@@ -149,8 +149,13 @@ Pour chaque bulle, `BubbleShape` analyse l'image d'origine : l'intérieur clair 
 contour ni le dessin autour), les lettres seules (les morceaux de contour sont écartés) et la largeur
 disponible ligne par ligne. Ensuite :
 
-- l'OCR ne voit que les lettres (plus de « / », « \ » ou « ~ » venant du contour), et les mots peu
-  fiables sont écartés ;
+- lecture locale par **PaddleOCR** (choix par défaut) : un modèle trouve les lignes de texte dans la
+  bulle, un second les lit, directement sur l'image en couleur. Il lit aussi les lettres blanches
+  cernées de noir et les bulles entourées de traits (« THE CALL OF THE MYRIAD SWORDS...... », là où
+  Tesseract lisait « THE CR THE SNAPS ») ;
+- avec **Tesseract**, l'OCR ne voit que les lettres (plus de « / », « \ » ou « ~ » venant du contour), et
+  les mots peu fiables sont écartés. Pour les lettres contourées, les lettres pleines sont reconstruites
+  à partir de leur contour (`OutlinedText`) et la lecture la plus sûre est gardée ;
 - l'effacement ne touche que les lettres ;
 - la traduction est écrite en suivant la forme de la bulle (lignes plus courtes en haut et en bas d'un
   ovale), avec des lignes équilibrées et une taille plafonnée par celle du texte d'origine ;
@@ -183,5 +188,4 @@ reproduit les cas difficiles : bulles qui se chevauchent, marge blanche entre de
 ## Pistes suivantes
 
 - Inpainting LaMa (ONNX) pour les bulles sur fond dessiné.
-- PaddleOCR en option pour les polices difficiles.
 - Détection locale (sans Claude) du texte hors bulle avec un modèle de détection de texte.

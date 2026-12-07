@@ -24,12 +24,31 @@ public sealed class TesseractOcrEngine : IOcrEngine, IDisposable
     public string Recognize(Mat bubbleCrop, Mat? textMask = null)
     {
         using var prepared = Preprocess(bubbleCrop, textMask);
+        var (text, confidence) = Read(prepared);
+        // Lettres claires cernées de noir : le masque ne contient que les contours, on relit
+        // avec les lettres reconstruites pleines et on garde la lecture la plus sûre.
+        if (textMask is not null)
+        {
+            var letterHeight = Analysis.FreeText.LetterHeight(textMask, out _);
+            using var filled = OutlinedText.Prepare(bubbleCrop, textMask, letterHeight);
+            if (filled is not null)
+            {
+                var (outlined, outlinedConfidence) = Read(filled);
+                if (outlinedConfidence > confidence && outlined.Any(char.IsLetter)) return outlined;
+            }
+        }
+        return text;
+    }
+
+    /// <summary>Lit une image déjà préparée (noir sur blanc) : texte nettoyé et confiance moyenne (0-1).</summary>
+    private (string Text, float Confidence) Read(Mat prepared)
+    {
         var png = prepared.ImEncode(".png");
         lock (_lock)
         {
             using var pix = Pix.LoadFromMemory(png);
             using var page = _engine.Process(pix);
-            return TextCleanup.Normalize(ReadWords(page));
+            return (TextCleanup.Normalize(ReadWords(page)), page.GetMeanConfidence());
         }
     }
 

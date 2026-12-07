@@ -163,7 +163,7 @@ public sealed class TranslationPipeline(
         else
         {
             (channel, mask) = FreeText.BestMask(roi);
-            text = ocr.Recognize(roi); // Claude lit l'image en couleur directement
+            text = ocr.Recognize(roi); // PaddleOCR et Claude lisent l'image en couleur directement
         }
         using (mask)
         {

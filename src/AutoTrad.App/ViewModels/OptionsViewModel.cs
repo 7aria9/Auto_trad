@@ -1,3 +1,4 @@
+using AutoTrad.Core.Ocr;
 using AutoTrad.Core.Pipeline;
 using AutoTrad.Core.Translation;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -19,7 +20,7 @@ public sealed partial class OptionsViewModel : ObservableObject
 
     public string[] Translators { get; } = ["claude", "deepl", "ollama", "manual"];
     public string[] Efforts { get; } = ["low", "medium", "high"];
-    public string[] OcrEngines { get; } = ["tesseract", "claude"];
+    public string[] OcrEngines { get; } = ["paddleocr", "tesseract", "claude"];
     public string OcrEngine { get => Settings.OcrEngine; set => Settings.OcrEngine = value; }
 
     [ObservableProperty] private string _claudeKey;
@@ -74,6 +75,8 @@ public sealed partial class OptionsViewModel : ObservableObject
 
     public string TessdataStatus => File.Exists(Path.Combine(Settings.ResolvedTessdataPath, Settings.OcrLanguage + ".traineddata"))
         ? "✓ Données d'OCR trouvées" : "✗ eng.traineddata introuvable dans ce dossier";
+    public string PaddleStatus => PaddleOcrEngine.ModelsExist(Settings.ResolvedPaddleModelPath)
+        ? "✓ Modèles PaddleOCR trouvés" : "✗ Modèles PaddleOCR introuvables (models/paddleocr) : Tesseract est utilisé à la place";
     public string ModelStatus => Settings.ResolvedBubbleModelPath is { } m && File.Exists(m)
         ? "✓ Modèle trouvé : détection YOLO" : "Aucun modèle : détection par contours (bulles blanches)";
 
@@ -91,6 +94,7 @@ public sealed partial class OptionsViewModel : ObservableObject
     public void RefreshStatuses()
     {
         OnPropertyChanged(nameof(TessdataStatus));
+        OnPropertyChanged(nameof(PaddleStatus));
         OnPropertyChanged(nameof(ModelStatus));
         OnPropertyChanged(nameof(FontStatus));
     }
