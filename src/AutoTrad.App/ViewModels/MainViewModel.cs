@@ -220,7 +220,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var list = paths.ToList();
-            if (list.Count > 0) RememberFolder(list[0]);
+            if (list.Count == 0) return;
+            RememberFolder(list[0]);
+            // Ouvert par-dessus une session terminée : l'aperçu (F6) masquait les cadres des nouvelles pages.
+            ShowPreview = false;
+            SelectedBubble = null;
             // Un .cbz est toujours traité comme une seule image : toutes ses pages bout à bout.
             foreach (var cbz in list.Where(CbzArchive.IsArchive))
             {
@@ -254,9 +258,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             else
             {
+                PageViewModel? first = null;
                 foreach (var file in files)
-                    Pages.Add(new PageViewModel(new PageDocument { ImagePath = file }));
-                SelectedPage ??= Pages.FirstOrDefault();
+                {
+                    var page = new PageViewModel(new PageDocument { ImagePath = file });
+                    first ??= page;
+                    Pages.Add(page);
+                }
+                // Afficher la première des nouvelles pages, pas l'ancienne page restée sélectionnée.
+                if (first is not null) SelectedPage = first;
                 StatusText = $"{Pages.Count} page(s) chargée(s). Cliquez sur « ① Analyser ».";
             }
             OnPropertyChanged(nameof(HasPages));
@@ -315,6 +325,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private Task AnalyzeAllAsync() => RunBusyAsync(async () =>
     {
         var todo = Pages.Where(p => !p.Analyzed).ToList();
+        if (todo.Count > 0) ShowPreview = false; // après l'analyse on corrige les cadres : l'aperçu les masque
         if (todo.Count == 0)
         {
             StatusText = "Toutes les pages sont déjà analysées. Pour recommencer une page : Traduction › Réanalyser la page.";
@@ -332,6 +343,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private Task ReanalyzePageAsync() => RunBusyAsync(async () =>
     {
         if (SelectedPage is null) return;
+        ShowPreview = false;
         StatusText = $"Analyse de {SelectedPage.Name}…";
         await AnalyzePageAsync(SelectedPage);
         StatusText = $"{SelectedPage.Name} : {SelectedPage.Bubbles.Count} bulle(s).";
