@@ -22,7 +22,7 @@ public sealed class BubbleShape : IDisposable
     /// <summary>Hauteur typique d'une lettre du texte d'origine (px), 0 si inconnue.</summary>
     public double LetterHeight { get; }
     /// <summary>Nombre de lettres (composantes) détectées : 0 = bulle sans texte.</summary>
-    public int LetterCount { get; }
+    public int LetterCount { get; private set; }
     /// <summary>Texte libre (hors bulle) : effet mesuré sur les lettres d'origine, sinon null.</summary>
     public TextEffect? Effect { get; private init; }
     /// <summary>Zone à effacer (relative au cadre) ; null = les lettres seules, dans l'intérieur de la bulle.</summary>
@@ -136,6 +136,60 @@ public sealed class BubbleShape : IDisposable
         if (wide.LetterCount < shape.LetterCount) { wide.Dispose(); return shape; }
         shape.Dispose();
         return wide;
+    }
+
+    /// <summary>
+    /// Bulles qui se chevauchent : le rectangle d'une bulle contient souvent un coin de sa voisine, avec la fin
+    /// (ou le début) de son texte ; quand les deux intérieurs se rejoignent, ces lettres entrent dans le masque.
+    /// Retire du masque les lignes de texte qui appartiennent nettement plus à un cadre voisin qu'au cadre
+    /// <paramref name="own"/> (en part de la ligne contenue dans chaque cadre). Une ligne que les deux cadres
+    /// contiennent autant est gardée : sans indice, on ne prend pas le risque de vider une bulle.
+    /// </summary>
+    /// <returns>Le nombre de lignes retirées.</returns>
+    public int ExcludeNeighbours(Box own, IEnumerable<Box> neighbours)
+    {
+        var others = neighbours.Where(n => n != own && n.Area > 0 && Overlaps(n, Bounds)).ToList();
+        if (others.Count == 0 || LetterCount == 0) return 0;
+
+        // Lignes (ou morceaux de ligne) : lettres rapprochées horizontalement.
+        var gap = Math.Max(5, (int)Math.Round(LetterHeight > 0 ? LetterHeight : 12));
+        using var lines = TextMask.Dilate(Cv2.GetStructuringElement(MorphShapes.Rect, new Size(gap, 3)));
+        using var labels = new Mat();
+        using var stats = new Mat();
+        using var centroids = new Mat();
+        var n = Cv2.ConnectedComponentsWithStats(lines, labels, stats, centroids, PixelConnectivity.Connectivity8);
+        var drop = new bool[n];
+        var removed = 0;
+        for (var l = 1; l < n; l++)
+        {
+            var line = new Box(Bounds.X + stats.At<int>(l, (int)ConnectedComponentsTypes.Left),
+                               Bounds.Y + stats.At<int>(l, (int)ConnectedComponentsTypes.Top),
+                               stats.At<int>(l, (int)ConnectedComponentsTypes.Width),
+                               stats.At<int>(l, (int)ConnectedComponentsTypes.Height));
+            var mine = Containment(line, own);
+            var theirs = others.Max(o => Containment(line, o));
+            if (theirs >= mine + 0.2) { drop[l] = true; removed++; }
+        }
+        if (removed == 0) return 0;
+
+        var li = labels.GetGenericIndexer<int>();
+        var ti = TextMask.GetGenericIndexer<byte>();
+        for (var y = 0; y < TextMask.Rows; y++)
+        for (var x = 0; x < TextMask.Cols; x++)
+            if (ti[y, x] != 0 && drop[li[y, x]]) ti[y, x] = 0;
+        using (var letters = new Mat()) LetterCount = Math.Max(0, Cv2.ConnectedComponents(TextMask, letters, PixelConnectivity.Connectivity8) - 1);
+        return removed;
+    }
+
+    private static bool Overlaps(Box a, Box b) =>
+        a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
+
+    /// <summary>Part (0-1) de la surface de <paramref name="part"/> contenue dans <paramref name="box"/>.</summary>
+    private static double Containment(Box part, Box box)
+    {
+        var w = Math.Min(part.Right, box.Right) - Math.Max(part.X, box.X);
+        var h = Math.Min(part.Bottom, box.Bottom) - Math.Max(part.Y, box.Y);
+        return w <= 0 || h <= 0 || part.Area == 0 ? 0 : (double)w * h / part.Area;
     }
 
     /// <param name="frame">Cadre tracé, dans le repère de <paramref name="b"/>, quand l'analyse se fait sur un cadre

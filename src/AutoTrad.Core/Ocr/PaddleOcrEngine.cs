@@ -56,14 +56,24 @@ public sealed class PaddleOcrEngine : IOcrEngine, IDisposable
     public static bool ModelsExist(string modelDirectory) =>
         File.Exists(Path.Combine(modelDirectory, DetectionFile)) && File.Exists(Path.Combine(modelDirectory, RecognitionFile));
 
+    /// <summary>
+    /// Part minimale de lettres du masque dans une ligne, relativement à la ligne qui en a le plus.
+    /// En dessous, la ligne n'est pas dans la bulle : texte d'une bulle voisine dont un coin entre dans le cadre.
+    /// </summary>
+    public double MinMaskShare { get; init; } = 0.2;
+
+    /// <summary>
+    /// Lit la bulle. Avec un <paramref name="textMask"/>, les lignes détectées qui ne contiennent (presque) aucune
+    /// lettre du masque sont ignorées : c'est le texte d'une bulle voisine qui chevauche le rectangle.
+    /// </summary>
     public string Recognize(Mat bubbleCrop, Mat? textMask = null)
     {
-        var lines = ReadLines(bubbleCrop);
+        var lines = ReadLines(bubbleCrop, textMask);
         return TextCleanup.Normalize(string.Join('\n', lines.Select(l => l.Text)));
     }
 
     /// <summary>Lignes lues, de haut en bas puis de gauche à droite, avec leur confiance (0-1).</summary>
-    public IReadOnlyList<(string Text, float Confidence, Rect Box)> ReadLines(Mat image)
+    public IReadOnlyList<(string Text, float Confidence, Rect Box)> ReadLines(Mat image, Mat? textMask = null)
     {
         if (image.Empty() || image.Width < 4 || image.Height < 4) return [];
         using var bgr = image.Channels() switch
@@ -77,6 +87,8 @@ public sealed class PaddleOcrEngine : IOcrEngine, IDisposable
         using var padded = new Mat();
         Cv2.CopyMakeBorder(bgr, padded, pad, pad, pad, pad, BorderTypes.Replicate);
         var boxes = Detect(padded);
+        if (textMask is not null && textMask.Size() == bgr.Size() && Cv2.CountNonZero(textMask) > 0)
+            boxes = KeepMaskedLines(boxes, textMask, pad);
         var result = new List<(string, float, Rect)>();
         foreach (var box in SortReadingOrder(boxes))
         {
@@ -138,6 +150,35 @@ public sealed class PaddleOcrEngine : IOcrEngine, IDisposable
             boxes.Add(scaled);
         }
         return boxes;
+    }
+
+    /// <summary>Garde les lignes qui contiennent des lettres du masque (densité relative à la ligne la plus fournie).</summary>
+    private List<RotatedRect> KeepMaskedLines(List<RotatedRect> boxes, Mat textMask, int pad)
+    {
+        if (boxes.Count == 0) return boxes;
+        using var mask = new Mat();
+        using (var dilated = textMask.Dilate(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(3, 3))))
+            Cv2.CopyMakeBorder(dilated, mask, pad, pad, pad, pad, BorderTypes.Constant, Scalar.All(0));
+        var density = boxes.Select(b => MaskDensity(mask, b)).ToList();
+        var max = density.Max();
+        if (max <= 0) return boxes; // masque sans rapport avec les lignes lues : on ne filtre pas
+        return boxes.Where((_, i) => density[i] >= max * MinMaskShare).ToList();
+    }
+
+    /// <summary>Part des pixels de la zone (rectangle tourné) qui sont des lettres du masque.</summary>
+    private static double MaskDensity(Mat mask, RotatedRect rect)
+    {
+        var pts = rect.Points().Select(p => new Point((int)Math.Round(p.X), (int)Math.Round(p.Y))).ToArray();
+        var bounds = Cv2.BoundingRect(pts) & new Rect(0, 0, mask.Width, mask.Height);
+        if (bounds.Width <= 0 || bounds.Height <= 0) return 0;
+        using var poly = new Mat(bounds.Height, bounds.Width, MatType.CV_8UC1, Scalar.All(0));
+        poly.FillPoly([pts.Select(p => new Point(p.X - bounds.X, p.Y - bounds.Y)).ToArray()], Scalar.All(255));
+        var area = Cv2.CountNonZero(poly);
+        if (area == 0) return 0;
+        using var roi = new Mat(mask, bounds);
+        using var inside = new Mat();
+        Cv2.BitwiseAnd(roi, poly, inside);
+        return Cv2.CountNonZero(inside) / (double)area;
     }
 
     /// <summary>Taille de la zone remise à l'échelle de l'image d'origine (axes du rectangle tourné).</summary>

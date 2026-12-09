@@ -25,8 +25,33 @@ public sealed class ClaudeVisionOcr : IOcrEngine
         _model = model;
     }
 
-    public string Recognize(Mat bubbleCrop, Mat? textMask = null) =>
-        RecognizeAsync(bubbleCrop).GetAwaiter().GetResult();
+    public string Recognize(Mat bubbleCrop, Mat? textMask = null)
+    {
+        using var hidden = HideFarFromLetters(bubbleCrop, textMask);
+        return RecognizeAsync(hidden ?? bubbleCrop).GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Repeint en blanc ce qui est loin des lettres du masque (plus d'une hauteur et demie de lettre) : le texte
+    /// d'une bulle voisine qui chevauche le rectangle n'est alors plus envoyé. Null si rien à cacher.
+    /// </summary>
+    public static Mat? HideFarFromLetters(Mat crop, Mat? textMask)
+    {
+        if (textMask is null || textMask.Size() != crop.Size() || Cv2.CountNonZero(textMask) < 20) return null;
+        var letterHeight = Analysis.FreeText.LetterHeight(textMask, out _);
+        if (letterHeight <= 0) return null;
+        using var notLetters = new Mat();
+        Cv2.BitwiseNot(textMask, notLetters);
+        using var distance = new Mat();
+        Cv2.DistanceTransform(notLetters, distance, DistanceTypes.L2, DistanceTransformMasks.Mask3);
+        using var far = distance.Threshold(letterHeight * 1.5, 255, ThresholdTypes.Binary);
+        using var far8 = new Mat();
+        far.ConvertTo(far8, MatType.CV_8UC1);
+        if (Cv2.CountNonZero(far8) == 0) return null;
+        var result = crop.Clone();
+        result.SetTo(Scalar.All(255), far8);
+        return result;
+    }
 
     public async Task<string> RecognizeAsync(Mat bubbleCrop, CancellationToken ct = default)
     {
