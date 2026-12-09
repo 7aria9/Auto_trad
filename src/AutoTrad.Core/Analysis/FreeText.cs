@@ -321,7 +321,7 @@ public static class FreeText
         var b = box.Clamp(image.Width, image.Height);
         if (b.Width < 4 || b.Height < 4) return true;
         using var shape = BubbleShape.Analyze(image, b);
-        var interior = Cv2.CountNonZero(shape.Interior) / (double)(b.Width * b.Height);
+        var interior = Cv2.CountNonZero(shape.Interior) / (double)(shape.Bounds.Width * shape.Bounds.Height);
         var level = Luma(shape.Background);
         return level >= 215 && interior >= 0.3 && shape.UniformBackground;
     }
