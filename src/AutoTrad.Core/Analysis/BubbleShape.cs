@@ -100,6 +100,13 @@ public sealed class BubbleShape : IDisposable
         var b = FreeText.AnalysisBox(box, image.Width, image.Height);
         using var roi = new Mat(image, new Rect(b.X, b.Y, Math.Max(1, b.Width), Math.Max(1, b.Height)));
         var mask = channel is null ? FreeText.BestMask(roi).Mask : FreeText.LetterMask(roi, channel);
+        if (channel is not null && FreeText.LetterHeight(mask, out _) == 0)
+        {
+            // La couche choisie à la lecture ne trouve plus de lettres (cadre retouché depuis, par exemple) :
+            // sans repli, rien ne serait effacé et la traduction serait posée par-dessus le texte d'origine.
+            mask.Dispose();
+            mask = FreeText.BestMask(roi).Mask;
+        }
         var effect = FreeText.MeasureEffect(roi, mask);
         var letterHeight = FreeText.LetterHeight(mask, out var count);
         var interior = new Mat(mask.Size(), MatType.CV_8UC1, Scalar.All(255));
@@ -111,14 +118,35 @@ public sealed class BubbleShape : IDisposable
         };
     }
 
+    /// <summary>
+    /// Analyse une bulle à partir de son cadre. Si le cadre ne contient qu'une partie de la bulle (cadre tracé
+    /// autour du texte seulement), l'intérieur clair « fuit » par les bords du cadre : on refait alors l'analyse
+    /// sur un cadre agrandi, pour retrouver la bulle et des lettres entières (sinon les lettres qui touchent
+    /// le bord, ou toutes si le cadre colle au texte, ne sont pas effacées).
+    /// </summary>
     public static BubbleShape Analyze(Mat image, Box box, int safeMargin = -1)
     {
-        var b = box.Clamp(image.Width, image.Height);
+        var frame = box.Clamp(image.Width, image.Height);
+        var shape = AnalyzeIn(image, frame, null, safeMargin, out var leaked);
+        if (!leaked || frame.Width < 4 || frame.Height < 4) return shape;
+
+        var grown = frame.Inflate(Math.Max(16, frame.Width / 4), Math.Max(16, frame.Height / 2)).Clamp(image.Width, image.Height);
+        if (grown == frame) return shape;
+        var wide = AnalyzeIn(image, grown, new Rect(frame.X - grown.X, frame.Y - grown.Y, frame.Width, frame.Height), safeMargin, out _);
+        if (wide.LetterCount < shape.LetterCount) { wide.Dispose(); return shape; }
+        shape.Dispose();
+        return wide;
+    }
+
+    /// <param name="frame">Cadre tracé, dans le repère de <paramref name="b"/>, quand l'analyse se fait sur un cadre
+    /// agrandi : seules les lettres qui le touchent sont gardées (pas le texte d'une bulle voisine).</param>
+    private static BubbleShape AnalyzeIn(Mat image, Box b, Rect? frame, int safeMargin, out bool leaked)
+    {
         using var roi = new Mat(image, new Rect(b.X, b.Y, Math.Max(1, b.Width), Math.Max(1, b.Height)));
         using var gray = roi.Channels() == 1 ? roi.Clone() : roi.CvtColor(ColorConversionCodes.BGR2GRAY);
 
-        var interior = FindInterior(gray, out var backgroundLevel);
-        var text = FindText(gray, interior, backgroundLevel, out var letterHeight, out var letterCount);
+        var interior = FindInterior(gray, out var backgroundLevel, out leaked);
+        var text = FindText(gray, interior, backgroundLevel, frame, out var letterHeight, out var letterCount);
 
         // Couleur et uniformité du fond, hors lettres.
         using var bgMask = new Mat();
@@ -140,7 +168,7 @@ public sealed class BubbleShape : IDisposable
     /// On n'utilise PAS de fermeture morphologique large : elle ferait déborder la zone par-dessus
     /// le contour vers les marges blanches ou les nuages.
     /// </summary>
-    private static Mat FindInterior(Mat gray, out double backgroundLevel)
+    private static Mat FindInterior(Mat gray, out double backgroundLevel, out bool leaked)
     {
         var w = gray.Width; var h = gray.Height;
         // Niveau du fond : pixels clairs de la zone centrale (la bulle peut être légèrement teintée).
@@ -184,7 +212,8 @@ public sealed class BubbleShape : IDisposable
 
         // Si la zone touche largement les bords du rectangle, elle a fui (marge blanche, nuage…) :
         // on la limite à l'ellipse inscrite, légèrement agrandie.
-        if (best == 0 || TouchesBorder(interior) > 0.15)
+        leaked = best == 0 || TouchesBorder(interior) > 0.15;
+        if (leaked)
         {
             using var ellipse = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
             ellipse.Ellipse(new Point(w / 2, h / 2), new Size((int)(w * 0.52), (int)(h * 0.52)), 0, 0, 360, Scalar.All(255), -1);
@@ -198,7 +227,7 @@ public sealed class BubbleShape : IDisposable
     /// Lettres = composantes sombres à l'intérieur de la bulle, de taille compatible avec du texte.
     /// Les morceaux de contour (longs, collés au bord de l'intérieur) sont écartés.
     /// </summary>
-    private static Mat FindText(Mat gray, Mat interior, double backgroundLevel, out double letterHeight, out int letterCount)
+    private static Mat FindText(Mat gray, Mat interior, double backgroundLevel, Rect? frame, out double letterHeight, out int letterCount)
     {
         var text = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
         letterHeight = 0; letterCount = 0;
@@ -216,6 +245,8 @@ public sealed class BubbleShape : IDisposable
         var interiorRect = Cv2.BoundingRect(interior);
         var maxH = Math.Max(8, interiorRect.Height * 0.4);
         var maxW = Math.Max(8, interiorRect.Width * 0.9);
+        // Cadre serré autour d'une ou deux lignes : une lettre peut faire presque toute la hauteur du cadre.
+        if (frame is { } f) maxH = Math.Max(maxH, f.Height * 1.2);
         var heights = new List<int>();
         var keep = new bool[n];
         var li = labels.GetGenericIndexer<int>();
@@ -236,6 +267,9 @@ public sealed class BubbleShape : IDisposable
             if (area < 3) continue;                       // poussière
             if (ch > maxH || cw > maxW) continue;          // trop grand pour une lettre : contour, dessin
             if (insideCount[l] < area * 0.5) continue;     // collé au bord : morceau de contour
+            if (frame is { } fr && !fr.IntersectsWith(new Rect(
+                    stats.At<int>(l, (int)ConnectedComponentsTypes.Left), stats.At<int>(l, (int)ConnectedComponentsTypes.Top), cw, ch)))
+                continue;                                  // hors du cadre tracé : texte voisin
             keep[l] = true;
             if (ch >= 6) heights.Add(ch);
         }
