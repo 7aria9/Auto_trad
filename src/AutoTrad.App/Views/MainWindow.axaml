@@ -566,6 +566,10 @@
                                      MinWidth="110" FontSize="12"
                                      ToolTip.Tip="Rotation du cadre en degrés pour un texte penché (sens horaire). 0 = cadre droit. Aussi avec la poignée ronde au-dessus du cadre." />
                       <TextBlock Text="°" VerticalAlignment="Center" FontSize="12" Classes="muted" />
+                      <TextBlock Text="Contour" VerticalAlignment="Center" FontSize="12" Classes="muted" Margin="8,0,0,0" />
+                      <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.OutlineChoices}" SelectedIndex="{Binding OutlineIndex}"
+                                MinWidth="90" FontSize="12"
+                                ToolTip.Tip="Contour autour du texte traduit. Auto : contour blanc des Options pour une bulle, contour et halo d'origine pour un texte libre. Blanc : contour blanc net. Aucun : lettres sans contour ni halo." />
                     </StackPanel>
                   </StackPanel>
                 </Border>

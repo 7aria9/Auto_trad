@@ -49,6 +49,17 @@ public enum BubbleKind
     Auto = 2,
 }
 
+/// <summary>Contour autour du texte traduit, choisi bulle par bulle.</summary>
+public enum TextOutline
+{
+    /// <summary>Bulle : contour blanc des Options. Texte libre : contour et halo du texte d'origine.</summary>
+    Auto = 0,
+    /// <summary>Contour blanc autour des lettres (lisible sur un dessin ou un fond mal effacé).</summary>
+    White = 1,
+    /// <summary>Aucun contour ni halo.</summary>
+    None = 2,
+}
+
 /// <summary>Une bulle de dialogue détectée, avec son texte d'origine et sa traduction.</summary>
 public sealed class Bubble
 {
@@ -81,6 +92,9 @@ public sealed class Bubble
     public FontVariant DetectedStyle { get; set; } = FontVariant.Auto;
     /// <summary>Style choisi à la main ; <see cref="FontVariant.Auto"/> = style détecté.</summary>
     public FontVariant Style { get; set; } = FontVariant.Auto;
+
+    /// <summary>Contour autour de la traduction : Auto, blanc ou aucun.</summary>
+    public TextOutline Outline { get; set; } = TextOutline.Auto;
 
     /// <summary>Style réellement utilisé pour écrire la traduction.</summary>
     [JsonIgnore]

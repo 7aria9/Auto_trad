@@ -66,19 +66,21 @@ public sealed class TextRenderer : IDisposable
     public FontLibrary Fonts => _fonts;
     public FontLibrary TitleFonts => _titleFonts;
 
+    /// <param name="outline">Contour : Auto (Options pour une bulle, original pour un texte libre), blanc ou aucun.</param>
     public void Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
-        string? sourceText = null)
+        string? sourceText = null, TextOutline outline = TextOutline.Auto)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         if (shape?.Effect is { } effect)
         {
             var freeLayout = Layout(text, bubble, shape, variant, sourceText);
             var ratio = shape.LetterHeight > 0 ? (float)(freeLayout.FontSize * 0.72 / shape.LetterHeight) : 1f;
-            DrawWithEffect(canvas, freeLayout, _titleFonts.Get(variant), effect, Math.Clamp(ratio, 0.4f, 1.5f));
+            DrawWithEffect(canvas, freeLayout, _titleFonts.Get(variant), effect, Math.Clamp(ratio, 0.4f, 1.5f), outline);
             return;
         }
         var face = _fonts.Get(variant);
         var layout = Layout(text, bubble, shape, variant, sourceText);
+        var strokeWidth = BubbleStrokeWidth(outline, layout.FontSize);
 
         using var fill = face.CreatePaint(layout.FontSize);
         fill.Color = SKColor.Parse(_style.Color);
@@ -86,14 +88,28 @@ public sealed class TextRenderer : IDisposable
         using var stroke = face.CreatePaint(layout.FontSize);
         stroke.Color = SKColors.White;
         stroke.Style = SKPaintStyle.Stroke;
-        stroke.StrokeWidth = _style.StrokeWidth;
+        stroke.StrokeWidth = strokeWidth;
         stroke.StrokeJoin = SKStrokeJoin.Round;
         foreach (var line in layout.Lines)
         {
-            if (_style.StrokeWidth > 0) canvas.DrawText(line.Text, line.X, line.Baseline, stroke);
+            if (strokeWidth > 0) canvas.DrawText(line.Text, line.X, line.Baseline, stroke);
             canvas.DrawText(line.Text, line.X, line.Baseline, fill);
         }
     }
+
+    /// <summary>
+    /// Épaisseur du contour blanc d'une bulle : celle des Options en Auto ; « blanc » forcé avec un contour
+    /// réglé à 0 dans les Options prend une épaisseur proportionnelle à la taille du texte.
+    /// </summary>
+    public float BubbleStrokeWidth(TextOutline outline, float fontSize) => outline switch
+    {
+        TextOutline.None => 0,
+        TextOutline.White => _style.StrokeWidth > 0 ? _style.StrokeWidth : AutoStrokeWidth(fontSize),
+        _ => _style.StrokeWidth,
+    };
+
+    /// <summary>Contour blanc par défaut : environ 1/6 de la taille de police (min. 2 px).</summary>
+    public static float AutoStrokeWidth(float fontSize) => Math.Max(2f, fontSize / 6f);
 
     /// <summary>Calcule la mise en page : taille de police et position de chaque ligne.</summary>
     public TextLayout Layout(string text, Box bubble, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
@@ -138,9 +154,10 @@ public sealed class TextRenderer : IDisposable
 
     /// <summary>
     /// Texte libre : halo flou, contour épais puis remplissage en dégradé vertical, aux couleurs mesurées
-    /// sur le texte d'origine.
+    /// sur le texte d'origine. <paramref name="mode"/> peut remplacer le contour par un contour blanc ou le retirer.
     /// </summary>
-    private void DrawWithEffect(SKCanvas canvas, TextLayout layout, FontFace face, Analysis.TextEffect effect, float scale)
+    private void DrawWithEffect(SKCanvas canvas, TextLayout layout, FontFace face, Analysis.TextEffect effect, float scale,
+        TextOutline mode = TextOutline.Auto)
     {
         if (layout.Lines.Count == 0) return;
         // Épaisseurs mesurées sur l'original, mises à l'échelle de la nouvelle taille de police.
@@ -148,6 +165,19 @@ public sealed class TextRenderer : IDisposable
         var bottom = layout.Lines[^1].Baseline + layout.FontSize * 0.05f;
         var outline = (float)effect.OutlineWidth * scale;
         var halo = (float)effect.ShadowWidth * scale;
+        var outlineColor = ToSk(effect.OutlineColor);
+        switch (mode)
+        {
+            case TextOutline.None:
+                outline = 0; halo = 0;
+                break;
+            case TextOutline.White:
+                // Contour blanc net à la place du contour d'origine (épaisseur d'origine si elle existe).
+                outline = outline > 0 ? outline : AutoStrokeWidth(layout.FontSize) / 2;
+                outlineColor = SKColors.White;
+                halo = 0;
+                break;
+        }
 
         if (halo > 0)
         {
@@ -165,7 +195,7 @@ public sealed class TextRenderer : IDisposable
             stroke.Style = SKPaintStyle.Stroke;
             stroke.StrokeJoin = SKStrokeJoin.Round;
             stroke.StrokeWidth = 2 * outline;
-            stroke.Color = ToSk(effect.OutlineColor);
+            stroke.Color = outlineColor;
             foreach (var line in layout.Lines) canvas.DrawText(line.Text, line.X, line.Baseline, stroke);
         }
         using var fill = face.CreatePaint(layout.FontSize);

@@ -130,6 +130,21 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         }
     }
 
+    /// <summary>Contour de la traduction, dans l'ordre de <see cref="TextOutline"/>.</summary>
+    public static string[] OutlineChoices { get; } = ["Auto", "Blanc", "Aucun"];
+
+    public int OutlineIndex
+    {
+        get => (int)Model.Outline;
+        set
+        {
+            if (value < 0 || (int)Model.Outline == value) return;
+            Model.Outline = (TextOutline)value;
+            OnPropertyChanged();
+            StyleChanged?.Invoke();
+        }
+    }
+
     public bool IsFreeText => Model.Kind == BubbleKind.FreeText;
 
     public string DetectedStyleText => Model.DetectedStyle == FontVariant.Auto
