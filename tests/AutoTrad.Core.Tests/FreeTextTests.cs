@@ -12,6 +12,8 @@ using SkiaSharp;
 namespace AutoTrad.Core.Tests;
 
 /// <summary>Titre en couleur sur le dessin (hors bulle) : lecture, mesure de l'effet, rendu.</summary>
+// Même image de test sur le disque que les autres tests de texte libre : pas en parallèle.
+[Collection("FreeTextPage")]
 public class FreeTextTests
 {
     private static readonly string FontDir = Path.Combine(AppContext.BaseDirectory, "fonts");

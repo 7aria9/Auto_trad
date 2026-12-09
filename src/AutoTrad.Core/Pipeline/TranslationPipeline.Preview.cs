@@ -187,7 +187,7 @@ public sealed partial class TranslationPipeline
 
     /// <summary>Ce qui change l'écriture d'une bulle (en plus de son cadre).</summary>
     private static string TextKey(Bubble b) =>
-        FormattableString.Invariant($"{b.EffectiveStyle}|{b.Outline}|{b.SourceText}|{b.TranslatedText}");
+        FormattableString.Invariant($"{b.EffectiveStyle}|{b.Outline}|{b.Font}|{b.SourceText}|{b.TranslatedText}");
 
     /// <summary>Enregistre l'écriture de la traduction (rejouée ensuite telle quelle) et mesure la zone qu'elle couvre.</summary>
     private void RecordText(PreviewState state, PreviewItem item, RotatedPatch? patch, BubbleShape shape)

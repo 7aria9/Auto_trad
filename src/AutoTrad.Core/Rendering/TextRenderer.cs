@@ -18,6 +18,8 @@ public sealed class TextStyle
     /// <summary>Famille pour les textes libres (titres, noms de techniques), plus grasse et plus « affiche ».</summary>
     public string TitleFontFamily { get; set; } = "Komika Title";
     public List<string> TitleFallbackFamilies { get; set; } = ["Komika Axis", "Komika Display", "Komika Text", "Comic Neue", "Comic Sans MS"];
+    /// <summary>Police des textes libres dont la police est « Auto » : celle des titres ou celle des bulles.</summary>
+    public TextFont FreeTextFont { get; set; } = TextFont.Title;
     public bool UpperCase { get; set; } = true;
     public float MinFontSize { get; set; } = 10;
     public float MaxFontSize { get; set; } = 42;
@@ -54,32 +56,45 @@ public sealed class TextRenderer : IDisposable
         _style = style ?? new TextStyle();
         var folders = fontFolders?.ToList();
         _fonts = new FontLibrary(_style, folders);
-        var title = new TextStyle
-        {
-            FontPath = null,
-            FontFamily = string.IsNullOrWhiteSpace(_style.TitleFontFamily) ? _style.FontFamily : _style.TitleFontFamily,
-            FallbackFamilies = (_style.TitleFallbackFamilies ?? []).ToList(),
-        };
-        _titleFonts = new FontLibrary(title, folders);
+        _titleFonts = new FontLibrary(TitleStyle(_style), folders);
     }
+
+    /// <summary>Style de recherche de la police des titres (textes libres).</summary>
+    public static TextStyle TitleStyle(TextStyle style) => new()
+    {
+        FontPath = null,
+        FontFamily = string.IsNullOrWhiteSpace(style.TitleFontFamily) ? style.FontFamily : style.TitleFontFamily,
+        FallbackFamilies = (style.TitleFallbackFamilies ?? []).ToList(),
+    };
 
     public FontLibrary Fonts => _fonts;
     public FontLibrary TitleFonts => _titleFonts;
 
+    /// <summary>
+    /// Polices à utiliser : celle choisie pour la bulle, sinon police des bulles pour une bulle et police
+    /// réglée dans les Options (celle des titres par défaut) pour un texte libre.
+    /// </summary>
+    public FontLibrary FontsFor(bool freeText, TextFont font = TextFont.Auto)
+    {
+        if (font == TextFont.Auto) font = freeText ? _style.FreeTextFont : TextFont.Bubble;
+        return font == TextFont.Title ? _titleFonts : _fonts;
+    }
+
+    /// <param name="font">Police : Auto (bulles pour une bulle, réglage des Options pour un texte libre), bulles ou titres.</param>
     /// <param name="outline">Contour : Auto (Options pour une bulle, original pour un texte libre), blanc ou aucun.</param>
     public void Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
-        string? sourceText = null, TextOutline outline = TextOutline.Auto)
+        string? sourceText = null, TextOutline outline = TextOutline.Auto, TextFont font = TextFont.Auto)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         if (shape?.Effect is { } effect)
         {
-            var freeLayout = Layout(text, bubble, shape, variant, sourceText);
+            var freeLayout = Layout(text, bubble, shape, variant, sourceText, font);
             var ratio = shape.LetterHeight > 0 ? (float)(freeLayout.FontSize * 0.72 / shape.LetterHeight) : 1f;
-            DrawWithEffect(canvas, freeLayout, _titleFonts.Get(variant), effect, Math.Clamp(ratio, 0.4f, 1.5f), outline);
+            DrawWithEffect(canvas, freeLayout, FontsFor(true, font).Get(variant), effect, Math.Clamp(ratio, 0.4f, 1.5f), outline);
             return;
         }
-        var face = _fonts.Get(variant);
-        var layout = Layout(text, bubble, shape, variant, sourceText);
+        var face = FontsFor(shape?.IsFreeText == true, font).Get(variant);
+        var layout = Layout(text, bubble, shape, variant, sourceText, font);
         var strokeWidth = BubbleStrokeWidth(outline, layout.FontSize);
 
         using var fill = face.CreatePaint(layout.FontSize);
@@ -113,10 +128,10 @@ public sealed class TextRenderer : IDisposable
 
     /// <summary>Calcule la mise en page : taille de police et position de chaque ligne.</summary>
     public TextLayout Layout(string text, Box bubble, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
-        string? sourceText = null)
+        string? sourceText = null, TextFont font = TextFont.Auto)
     {
         var free = shape?.IsFreeText == true;
-        var face = free ? _titleFonts.Get(variant) : _fonts.Get(variant);
+        var face = FontsFor(free, font).Get(variant);
         // Bulles : majuscules (style BD). Texte libre : même casse que l'original (« Heaven's Path » reste en casse titre).
         var upper = free
             ? sourceText is { Length: > 0 } src && src.Any(char.IsLetter) && !src.Any(char.IsLower)
