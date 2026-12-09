@@ -570,6 +570,11 @@
                       <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.OutlineChoices}" SelectedIndex="{Binding OutlineIndex}"
                                 MinWidth="90" FontSize="12"
                                 ToolTip.Tip="Contour autour du texte traduit. Auto : contour blanc des Options pour une bulle, contour et halo d'origine pour un texte libre. Blanc : contour blanc net. Aucun : lettres sans contour ni halo." />
+                      <TextBlock Text="Famille" VerticalAlignment="Center" FontSize="12" Classes="muted" Margin="8,0,0,0"
+                                 IsVisible="{Binding IsFreeText}" />
+                      <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.FontChoices}" SelectedIndex="{Binding FontIndex}"
+                                MinWidth="90" FontSize="12" IsVisible="{Binding IsFreeText}"
+                                ToolTip.Tip="Police du texte libre. Bulles : la police des bulles (Komika Text). Titres : la police des titres (Komika Title). Auto : celle choisie dans Options › Texte." />
                     </StackPanel>
                   </StackPanel>
                 </Border>

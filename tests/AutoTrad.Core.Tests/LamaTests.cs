@@ -9,6 +9,7 @@ using Xunit.Abstractions;
 namespace AutoTrad.Core.Tests;
 
 /// <summary>Effacement par LaMa : titre sur un fond dessiné, image très haute, cadre pivoté.</summary>
+[Collection("FreeTextPage")] // image de test partagée avec FreeTextTests
 public class LamaTests(ITestOutputHelper output)
 {
     private static string? ModelPath()

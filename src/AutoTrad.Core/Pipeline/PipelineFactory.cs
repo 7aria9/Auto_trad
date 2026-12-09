@@ -41,6 +41,13 @@ public static class PipelineFactory
         return (fonts.HasPrimaryFamily, fonts.Describe());
     }
 
+    /// <summary>La police des titres (textes libres) est-elle trouvée, et quelle police sert pour chaque variante ?</summary>
+    public static (bool Found, string Description) TitleFontStatus(AppSettings s)
+    {
+        using var fonts = new FontLibrary(TextRenderer.TitleStyle(s.TextStyle), FontFolders(s));
+        return (fonts.HasPrimaryFamily, fonts.Describe());
+    }
+
     public static IOcrEngine CreateOcr(AppSettings s)
     {
         if (s.OcrEngine.Equals("claude", StringComparison.OrdinalIgnoreCase))

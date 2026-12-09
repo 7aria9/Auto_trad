@@ -158,6 +158,16 @@
                        Text="Normal, gras, italique et gras italique sont pris dans cette famille, selon le style détecté de chaque bulle." />
             <TextBlock Grid.Row="2" Grid.Column="1" Classes="hint" Text="{Binding FontStatus}" />
           </Grid>
+          <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto,Auto">
+            <TextBlock Classes="label" Text="Police des titres" />
+            <TextBox Grid.Column="1" Text="{Binding TitleFontFamily}" Watermark="Komika Title" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{Binding TitleFontStatus}" />
+          </Grid>
+          <Grid ColumnDefinitions="170,*">
+            <TextBlock Classes="label" Text="Texte libre" />
+            <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:OptionsViewModel.FreeTextFontChoices}" SelectedIndex="{Binding FreeTextFontIndex}"
+                      MinWidth="200" ToolTip.Tip="Police des textes libres dont la police est « Auto ». Chaque texte libre peut en changer dans sa carte (Famille)." />
+          </Grid>
           <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Classes="label" Text="Fichier de police" />
             <TextBox Grid.Column="1" Text="{Binding FontPath}" Watermark="Optionnel : un .ttf / .otf précis" />

@@ -145,6 +145,21 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         }
     }
 
+    /// <summary>Police de la traduction, dans l'ordre de <see cref="TextFont"/>.</summary>
+    public static string[] FontChoices { get; } = ["Auto", "Bulles", "Titres"];
+
+    public int FontIndex
+    {
+        get => (int)Model.Font;
+        set
+        {
+            if (value < 0 || (int)Model.Font == value) return;
+            Model.Font = (TextFont)value;
+            OnPropertyChanged();
+            StyleChanged?.Invoke();
+        }
+    }
+
     public bool IsFreeText => Model.Kind == BubbleKind.FreeText;
 
     public string DetectedStyleText => Model.DetectedStyle == FontVariant.Auto

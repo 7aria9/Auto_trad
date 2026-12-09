@@ -60,6 +60,17 @@ public enum TextOutline
     None = 2,
 }
 
+/// <summary>Famille de police utilisée pour écrire la traduction, choisie bulle par bulle.</summary>
+public enum TextFont
+{
+    /// <summary>Bulle : police des bulles. Texte libre : police choisie dans les Options (police des titres par défaut).</summary>
+    Auto = 0,
+    /// <summary>Police des bulles (Komika Text par défaut).</summary>
+    Bubble = 1,
+    /// <summary>Police des titres (Komika Title par défaut).</summary>
+    Title = 2,
+}
+
 /// <summary>Une bulle de dialogue détectée, avec son texte d'origine et sa traduction.</summary>
 public sealed class Bubble
 {
@@ -95,6 +106,9 @@ public sealed class Bubble
 
     /// <summary>Contour autour de la traduction : Auto, blanc ou aucun.</summary>
     public TextOutline Outline { get; set; } = TextOutline.Auto;
+
+    /// <summary>Police de la traduction : Auto, police des bulles ou police des titres.</summary>
+    public TextFont Font { get; set; } = TextFont.Auto;
 
     /// <summary>Style réellement utilisé pour écrire la traduction.</summary>
     [JsonIgnore]

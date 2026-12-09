@@ -11,6 +11,7 @@ using OpenCvSharp;
 namespace AutoTrad.Core.Tests;
 
 /// <summary>Cadres pivotés : texte penché lu, effacé et réécrit avec le même angle.</summary>
+[Collection("FreeTextPage")] // image de test partagée avec FreeTextTests
 public class RotationTests
 {
     private const double Slant = 25;

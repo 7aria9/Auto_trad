@@ -1,4 +1,5 @@
 using AutoTrad.Core.Inpainting;
+using AutoTrad.Core.Models;
 using AutoTrad.Core.Ocr;
 using AutoTrad.Core.Pipeline;
 using AutoTrad.Core.Translation;
@@ -69,6 +70,30 @@ public sealed partial class OptionsViewModel : ObservableObject
         }
     }
 
+    public string TitleFontFamily
+    {
+        get => Settings.TextStyle.TitleFontFamily;
+        set { Settings.TextStyle.TitleFontFamily = value.Trim(); OnPropertyChanged(nameof(TitleFontStatus)); }
+    }
+
+    public string TitleFontStatus
+    {
+        get
+        {
+            var (found, description) = PipelineFactory.TitleFontStatus(Settings);
+            return (found ? "✓ " : $"✗ « {Settings.TextStyle.TitleFontFamily} » introuvable, police de secours. ") + description;
+        }
+    }
+
+    /// <summary>Police par défaut des textes libres : 0 = police des titres, 1 = police des bulles.</summary>
+    public static string[] FreeTextFontChoices { get; } = ["Police des titres", "Police des bulles"];
+
+    public int FreeTextFontIndex
+    {
+        get => Settings.TextStyle.FreeTextFont == TextFont.Bubble ? 1 : 0;
+        set { if (value >= 0) Settings.TextStyle.FreeTextFont = value == 1 ? TextFont.Bubble : TextFont.Title; }
+    }
+
     /// <summary>Dossier où déposer les polices (conservé lors des mises à jour de l'exe).</summary>
     public string UserFontFolder => PipelineFactory.FontFolders(Settings)[1];
     public bool UpperCase { get => Settings.TextStyle.UpperCase; set => Settings.TextStyle.UpperCase = value; }
@@ -103,5 +128,6 @@ public sealed partial class OptionsViewModel : ObservableObject
         OnPropertyChanged(nameof(LamaStatus));
         OnPropertyChanged(nameof(ModelStatus));
         OnPropertyChanged(nameof(FontStatus));
+        OnPropertyChanged(nameof(TitleFontStatus));
     }
 }
