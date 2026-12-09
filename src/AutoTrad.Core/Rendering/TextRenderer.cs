@@ -137,6 +137,27 @@ public sealed class TextRenderer : IDisposable
             maxSize = Math.Min(maxSize, (float)(shape.LetterHeight / 0.72 * _style.MaxScaleVsOriginal)); // hauteur des capitales ≈ 0,72 × taille
         maxSize = Math.Max(maxSize, _style.MinFontSize);
 
+        var result = FitLayout(face, words, maxSize, top, bottom, centerY, span);
+        if (result is not null) return result;
+
+        // La forme mesurée ne laisse pas la place d'écrire (intérieur mal estimé : contour hérissé, dessin…) :
+        // repli sur l'ellipse inscrite dans le cadre, centrée, plutôt que du texte minuscule au bord de la bulle.
+        if (shape is not null && !free)
+        {
+            var frameTop = bubble.Y + bubble.Height * _style.PaddingY;
+            var frameBottom = bubble.Bottom - bubble.Height * _style.PaddingY;
+            var frameCenter = bubble.Y + bubble.Height / 2f;
+            if (FitLayout(face, words, maxSize, frameTop, frameBottom, frameCenter, (y0, y1) => EllipseSpan(bubble, y0, y1)) is { } inFrame)
+                return inFrame;
+            centerY = frameCenter;
+        }
+        return ForcedLayout(face, words, bubble, centerY);
+    }
+
+    /// <summary>Plus grande taille (entre le minimum et <paramref name="maxSize"/>) qui tient dans la zone, ou null.</summary>
+    private TextLayout? FitLayout(FontFace face, string[] words, float maxSize, float top, float bottom, float centerY,
+        Func<float, float, (float L, float R)?> span)
+    {
         TextLayout? best = null;
         float lo = _style.MinFontSize, hi = maxSize;
         if (TryLayout(face, words, hi, top, bottom, centerY, span) is { } atMax) return atMax;
@@ -147,9 +168,7 @@ public sealed class TextRenderer : IDisposable
             if (layout is not null) { best = layout; lo = size; }
             else hi = size;
         }
-        return best
-               ?? TryLayout(face, words, _style.MinFontSize, top, bottom, centerY, span)
-               ?? ForcedLayout(face, words, bubble, centerY);
+        return best ?? TryLayout(face, words, _style.MinFontSize, top, bottom, centerY, span);
     }
 
     /// <summary>

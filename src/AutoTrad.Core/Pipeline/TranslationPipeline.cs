@@ -42,6 +42,8 @@ public sealed partial class TranslationPipeline(
         {
             var box = detections[i].Box;
             using var shape = BubbleShape.Analyze(image, box);
+            // Bulles qui se chevauchent : les lignes de la voisine restent à la voisine.
+            shape.ExcludeNeighbours(box, detections.Where((_, j) => j != i).Select(d => d.Box));
             if (shape.LetterCount < 2) return; // bulle vide ou faux positif
             using var crop = new Mat(image, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
             texts[i] = ocr.Recognize(crop, shape.TextMask);
@@ -115,6 +117,7 @@ public sealed partial class TranslationPipeline(
             else
             {
                 using var shape = BubbleShape.Analyze(source, box);
+                if (patch is null) shape.ExcludeNeighbours(box, NeighbourBoxes(page, bubble));
                 using var crop = new Mat(source, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
                 text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
                 var measure = TextStyleDetector.Measure(shape.TextMask, shape.LetterHeight);
@@ -174,6 +177,10 @@ public sealed partial class TranslationPipeline(
             bubble.TextSlant = measure?.Slant ?? 0;
         }
     }
+
+    /// <summary>Cadres (redressés) des autres bulles de la page, pour <see cref="BubbleShape.ExcludeNeighbours"/>.</summary>
+    private static IEnumerable<Box> NeighbourBoxes(PageDocument page, Bubble bubble) =>
+        page.Bubbles.Where(o => o != bubble).Select(o => RotatedPatch.BoundingBox(o.Bounds, o.Angle));
 
     private static bool Contains(Box outer, Box inner) =>
         inner.X >= outer.X && inner.Y >= outer.Y && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
@@ -281,7 +288,11 @@ public sealed partial class TranslationPipeline(
     {
         var source = patch?.Image ?? image;
         var box = patch?.Local ?? b.Bounds;
-        return b.Kind == BubbleKind.FreeText ? BubbleShape.AnalyzeFree(source, box, b.TextChannel) : BubbleShape.Analyze(source, box);
+        if (b.Kind == BubbleKind.FreeText) return BubbleShape.AnalyzeFree(source, box, b.TextChannel);
+        var shape = BubbleShape.Analyze(source, box);
+        // Sans ça, effacer une bulle effacerait aussi la fin du texte d'une voisine qui la chevauche.
+        if (patch is null) shape.ExcludeNeighbours(box, NeighbourBoxes(page, b));
+        return shape;
     }
 
     /// <summary>
