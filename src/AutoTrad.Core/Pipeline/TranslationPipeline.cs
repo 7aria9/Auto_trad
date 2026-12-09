@@ -285,10 +285,10 @@ public sealed class TranslationPipeline(
                         canvas.Translate((float)patch.Center.X, (float)patch.Center.Y);
                         canvas.RotateDegrees((float)patch.Angle);
                         canvas.Translate(-patch.Image.Width / 2f, -patch.Image.Height / 2f);
-                        renderer.Draw(canvas, patch.Local, b.TranslatedText, shapes[i], b.EffectiveStyle, b.SourceText);
+                        renderer.Draw(canvas, patch.Local, b.TranslatedText, shapes[i], b.EffectiveStyle, b.SourceText, b.Outline);
                         canvas.Restore();
                     }
-                    else renderer.Draw(canvas, b.Bounds, b.TranslatedText, shapes[i], b.EffectiveStyle, b.SourceText);
+                    else renderer.Draw(canvas, b.Bounds, b.TranslatedText, shapes[i], b.EffectiveStyle, b.SourceText, b.Outline);
                 }
             }
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);

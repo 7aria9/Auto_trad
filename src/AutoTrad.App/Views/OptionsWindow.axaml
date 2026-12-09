@@ -177,7 +177,8 @@
           </Grid>
           <Grid ColumnDefinitions="170,*,50">
             <TextBlock Classes="label" Text="Contour blanc" />
-            <Slider Grid.Column="1" Minimum="0" Maximum="8" Value="{Binding StrokeWidth}" />
+            <Slider Grid.Column="1" Minimum="0" Maximum="8" Value="{Binding StrokeWidth}"
+                    ToolTip.Tip="Épaisseur du contour blanc des bulles réglées sur Auto (0 = sans contour). Chaque bulle peut choisir Blanc ou Aucun dans sa fiche." />
             <TextBlock Grid.Column="2" Text="{Binding StrokeWidth, StringFormat='{}{0:0}'}" VerticalAlignment="Center" HorizontalAlignment="Right" />
           </Grid>
         </StackPanel>

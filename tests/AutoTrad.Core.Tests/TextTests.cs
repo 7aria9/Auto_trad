@@ -1,3 +1,4 @@
+using AutoTrad.Core.Models;
 using AutoTrad.Core.Ocr;
 using AutoTrad.Core.Rendering;
 using AutoTrad.Core.Translation;
@@ -46,5 +47,35 @@ public class TextTests
         // Ovale : les lignes du haut et du bas sont plus courtes que celle du milieu.
         var widths = longText.Lines.Select(l => l.Width).ToList();
         Assert.True(widths[0] < widths.Max() && widths[^1] < widths.Max());
+    }
+}
+
+public class OutlineTests
+{
+    /// <summary>Pixels blancs autour du texte noir, sur un fond gris (le contour blanc s'y voit).</summary>
+    private static int WhitePixels(TextOutline outline, float optionsStroke)
+    {
+        using var renderer = new TextRenderer(new TextStyle { StrokeWidth = optionsStroke },
+            [Path.Combine(AppContext.BaseDirectory, "fonts")]);
+        using var bitmap = new SkiaSharp.SKBitmap(300, 200);
+        using (var canvas = new SkiaSharp.SKCanvas(bitmap))
+        {
+            canvas.Clear(new SkiaSharp.SKColor(128, 128, 128));
+            renderer.Draw(canvas, new AutoTrad.Core.Models.Box(0, 0, 300, 200), "BONJOUR À TOUS", outline: outline);
+        }
+        var count = 0;
+        for (var y = 0; y < bitmap.Height; y++)
+        for (var x = 0; x < bitmap.Width; x++)
+            if (bitmap.GetPixel(x, y).Red > 240) count++;
+        return count;
+    }
+
+    [Fact]
+    public void Outline_PerBubbleChoiceOverridesOptions()
+    {
+        Assert.Equal(0, WhitePixels(TextOutline.Auto, 0));   // défaut des Options : pas de contour
+        Assert.True(WhitePixels(TextOutline.White, 0) > 200); // forcé sur la bulle
+        Assert.True(WhitePixels(TextOutline.Auto, 4) > 200);  // contour des Options
+        Assert.Equal(0, WhitePixels(TextOutline.None, 4));    // retiré sur la bulle
     }
 }
