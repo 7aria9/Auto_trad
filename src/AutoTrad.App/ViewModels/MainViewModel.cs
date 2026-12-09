@@ -1,11 +1,14 @@
 using AutoTrad.Core.Analysis;
 using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
 using AutoTrad.App.Views;
 using AutoTrad.Core.Models;
 using AutoTrad.Core.Ocr;
 using AutoTrad.Core.Pipeline;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -679,9 +682,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     if (_previewCts == cts) ShowRenderProgress("Aperçu : " + p.Step, p.Fraction);
                 });
                 // L'aperçu montre aussi les bulles non validées, pour juger du rendu avant de valider.
-                var png = await Task.Run(() => pipeline.RenderPng(page.Model, onlyValidated: false, progress, token), token);
-                if (_previewCts != cts) return; // remplacé par un affichage plus récent
-                bitmap = new Bitmap(new MemoryStream(png));
+                // Après une retouche, seules les bulles modifiées sont effacées et réécrites.
+                bitmap = await Task.Run(() => ToBitmap(pipeline.RenderPreview(page.Model, progress, token)), token);
+                if (_previewCts != cts) { bitmap.Dispose(); return; } // remplacé par un affichage plus récent
             }
             else
             {
@@ -702,6 +705,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             cts?.Dispose();
         }
+    }
+
+    /// <summary>Image d'aperçu → bitmap affichable, sans passer par un PNG (lent sur les longues pages webtoon).</summary>
+    private static WriteableBitmap ToBitmap(PreviewImage preview)
+    {
+        var bitmap = new WriteableBitmap(new PixelSize(preview.Width, preview.Height), new Vector(96, 96),
+            PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        using var buffer = bitmap.Lock();
+        var rowBytes = Math.Min(preview.RowBytes, buffer.RowBytes);
+        for (var y = 0; y < preview.Height; y++)
+            Marshal.Copy(preview.Pixels, y * preview.RowBytes, buffer.Address + y * buffer.RowBytes, rowBytes);
+        return bitmap;
     }
 
     private async Task RunBusyAsync(Func<Task> action)

@@ -14,7 +14,7 @@ namespace AutoTrad.Core.Pipeline;
 /// Enchaîne les étapes : 1) détection des bulles + OCR, 2) traduction, 3) (validation par l'utilisateur),
 /// 4) effacement du texte d'origine et écriture de la traduction.
 /// </summary>
-public sealed class TranslationPipeline(
+public sealed partial class TranslationPipeline(
     IBubbleDetector detector,
     IOcrEngine ocr,
     ITranslator translator,
@@ -239,12 +239,7 @@ public sealed class TranslationPipeline(
         // Cadres pivotés : vignettes redressées, extraites de l'image d'origine avant tout effacement.
         var patches = bubbles.Select(b => RotatedPatch.IsRotated(b.Angle) ? RotatedPatch.Extract(image, b.Bounds, b.Angle) : null).ToList();
         // Formes calculées sur l'image d'origine (ou la vignette), avant tout effacement.
-        var shapes = bubbles.Select((b, i) =>
-        {
-            var source = patches[i]?.Image ?? image;
-            var box = patches[i]?.Local ?? b.Bounds;
-            return b.Kind == BubbleKind.FreeText ? BubbleShape.AnalyzeFree(source, box, b.TextChannel) : BubbleShape.Analyze(source, box);
-        }).ToList();
+        var shapes = bubbles.Select((b, i) => RenderShape(page, b, patches[i], image)).ToList();
         try
         {
             for (var i = 0; i < bubbles.Count; i++)
@@ -252,21 +247,14 @@ public sealed class TranslationPipeline(
                 cancellationToken.ThrowIfCancellationRequested();
                 progress?.Report(new RenderProgress($"Effacement bulle {i + 1}/{bubbles.Count}", i, bubbles.Count));
                 var b = bubbles[i];
-                var key = FormattableString.Invariant(
-                    $"{page.ImagePath}|{stamp}|{b.Bounds}|{b.Angle:R}|{b.Kind}|{b.TextChannel}");
+                var key = EraseKey(page, stamp, b);
                 if (_eraseCache.TryApply(key, image)) continue;
 
                 // Zone que l'effacement peut toucher, gardée avant pour ne mémoriser que ce qui change.
-                var touched = patches[i] is { } p ? p.ImageArea(image.Width, image.Height) : shapes[i].Bounds.Clamp(image.Width, image.Height);
-                var area = new Rect(touched.X, touched.Y, touched.Width, touched.Height);
+                var area = EraseArea(patches[i], shapes[i], image);
                 if (area.Width <= 0 || area.Height <= 0) continue;
                 using var before = new Mat(image, area).Clone();
-                if (patches[i] is { } patch)
-                {
-                    eraser.Erase(patch.Image, shapes[i]);
-                    patch.PasteChanges(image);
-                }
-                else eraser.Erase(image, shapes[i]);
+                Erase(image, patches[i], shapes[i]);
                 _eraseCache.Store(key, image, area, before);
             }
             cancellationToken.ThrowIfCancellationRequested();
@@ -276,20 +264,7 @@ public sealed class TranslationPipeline(
             using (var canvas = new SKCanvas(bitmap))
             {
                 for (var i = 0; i < bubbles.Count; i++)
-                {
-                    var b = bubbles[i];
-                    if (patches[i] is { } patch)
-                    {
-                        // Texte écrit dans le repère du cadre, puis tourné du même angle.
-                        canvas.Save();
-                        canvas.Translate((float)patch.Center.X, (float)patch.Center.Y);
-                        canvas.RotateDegrees((float)patch.Angle);
-                        canvas.Translate(-patch.Image.Width / 2f, -patch.Image.Height / 2f);
-                        renderer.Draw(canvas, patch.Local, b.TranslatedText, shapes[i], b.EffectiveStyle, b.SourceText, b.Outline);
-                        canvas.Restore();
-                    }
-                    else renderer.Draw(canvas, b.Bounds, b.TranslatedText, shapes[i], b.EffectiveStyle, b.SourceText, b.Outline);
-                }
+                    DrawTranslation(canvas, bubbles[i], patches[i], shapes[i]);
             }
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
             return data.ToArray();
@@ -299,6 +274,63 @@ public sealed class TranslationPipeline(
             foreach (var shape in shapes) shape.Dispose();
             foreach (var patch in patches) patch?.Dispose();
         }
+    }
+
+    /// <summary>Forme d'une bulle pour le rendu, calculée sur l'image d'origine (ou la vignette redressée), avant tout effacement.</summary>
+    private static BubbleShape RenderShape(PageDocument page, Bubble b, RotatedPatch? patch, Mat image)
+    {
+        var source = patch?.Image ?? image;
+        var box = patch?.Local ?? b.Bounds;
+        return b.Kind == BubbleKind.FreeText ? BubbleShape.AnalyzeFree(source, box, b.TextChannel) : BubbleShape.Analyze(source, box);
+    }
+
+    /// <summary>
+    /// Clé de l'effacement d'une bulle : il ne dépend que de l'image, du cadre et des cadres voisins qui le touchent
+    /// (bulles qui se chevauchent), pas de la traduction.
+    /// </summary>
+    private static string EraseKey(PageDocument page, long stamp, Bubble b)
+    {
+        var own = RotatedPatch.BoundingBox(b.Bounds, b.Angle);
+        var neighbours = string.Join(";", page.Bubbles
+            .Where(o => o != b)
+            .Select(o => RotatedPatch.BoundingBox(o.Bounds, o.Angle))
+            .Where(o => o.X < own.Right && own.X < o.Right && o.Y < own.Bottom && own.Y < o.Bottom)
+            .Select(o => o.ToString()));
+        return FormattableString.Invariant($"{page.ImagePath}|{stamp}|{b.Bounds}|{b.Angle:R}|{b.Kind}|{b.TextChannel}|{neighbours}");
+    }
+
+    /// <summary>Zone de l'image que l'effacement d'une bulle peut toucher.</summary>
+    private static Rect EraseArea(RotatedPatch? patch, BubbleShape shape, Mat image)
+    {
+        var touched = patch is not null ? patch.ImageArea(image.Width, image.Height) : shape.Bounds.Clamp(image.Width, image.Height);
+        return new Rect(touched.X, touched.Y, touched.Width, touched.Height);
+    }
+
+    /// <summary>Efface le texte d'origine d'une bulle dans <paramref name="image"/>.</summary>
+    private void Erase(Mat image, RotatedPatch? patch, BubbleShape shape)
+    {
+        if (patch is not null)
+        {
+            eraser.Erase(patch.Image, shape);
+            patch.PasteChanges(image);
+        }
+        else eraser.Erase(image, shape);
+    }
+
+    /// <summary>Écrit la traduction d'une bulle ; cadre pivoté : écrite dans le repère du cadre, puis tournée du même angle.</summary>
+    private void DrawTranslation(SKCanvas canvas, Bubble b, RotatedPatch? patch, BubbleShape shape)
+    {
+        if (patch is null)
+        {
+            renderer.Draw(canvas, b.Bounds, b.TranslatedText, shape, b.EffectiveStyle, b.SourceText, b.Outline);
+            return;
+        }
+        canvas.Save();
+        canvas.Translate((float)patch.Center.X, (float)patch.Center.Y);
+        canvas.RotateDegrees((float)patch.Angle);
+        canvas.Translate(-patch.Image.Width / 2f, -patch.Image.Height / 2f);
+        renderer.Draw(canvas, patch.Local, b.TranslatedText, shape, b.EffectiveStyle, b.SourceText, b.Outline);
+        canvas.Restore();
     }
 
     public void RenderToFile(PageDocument page, string outputPath, bool onlyValidated = true)
@@ -365,6 +397,7 @@ public sealed class TranslationPipeline(
         foreach (var part in new object[] { detector, ocr, Translator, eraser, renderer })
             (part as IDisposable)?.Dispose();
         _eraseCache.Dispose();
+        DisposePreviews();
     }
 
     internal static string NaturalKey(string name) =>
