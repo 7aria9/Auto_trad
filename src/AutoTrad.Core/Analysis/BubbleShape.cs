@@ -74,17 +74,30 @@ public sealed class BubbleShape : IDisposable
     }
 
     /// <summary>Haut, bas et centre vertical de la zone où l'on peut écrire (coordonnées image).</summary>
+    /// <remarks>
+    /// Si la zone est en plusieurs morceaux (bande vide entre deux), seul le plus grand compte : sinon le
+    /// centre tombe entre les morceaux, au bord de la vraie bulle, et le texte n'y tient qu'en tout petit.
+    /// </remarks>
     public (float Top, float Bottom, float CenterY) VerticalExtent()
     {
         int top = -1, bottom = -1;
         double sum = 0, weight = 0;
-        for (var y = 0; y < _left.Length; y++)
+        int runTop = -1;
+        double runSum = 0, runWeight = 0;
+        for (var y = 0; y <= _left.Length; y++)
         {
-            if (_left[y] < 0) continue;
-            if (top < 0) top = y;
-            bottom = y;
-            var w = _right[y] - _left[y];
-            sum += y * (double)w; weight += w;
+            if (y < _left.Length && _left[y] >= 0)
+            {
+                if (runTop < 0) { runTop = y; runSum = 0; runWeight = 0; }
+                var w = _right[y] - _left[y] + 1;
+                runSum += y * (double)w; runWeight += w;
+                continue;
+            }
+            if (runTop >= 0 && runWeight > weight)
+            {
+                top = runTop; bottom = y - 1; sum = runSum; weight = runWeight;
+            }
+            runTop = -1;
         }
         if (top < 0) return (Bounds.Y, Bounds.Bottom, Bounds.Y + Bounds.Height / 2f);
         return (Bounds.Y + top, Bounds.Y + bottom, Bounds.Y + (float)(sum / weight));
@@ -210,6 +223,14 @@ public sealed class BubbleShape : IDisposable
             Cv2.Dilate(interior, interior, Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3)));
         }
 
+        // Bulle « cri » au contour hérissé : l'intérieur s'échappe par les fentes entre les traits jusqu'au fond
+        // blanc de la page. On coupe ces passages étroits avant de conclure que le cadre est trop petit.
+        if (best > 0 && TouchesBorder(interior) > 0.15 && CloseNarrowLeaks(bright, votesCenter: (cx, cy, rx, ry)) is { } sealedInterior)
+        {
+            interior.Dispose();
+            interior = sealedInterior;
+        }
+
         // Si la zone touche largement les bords du rectangle, elle a fui (marge blanche, nuage…) :
         // on la limite à l'ellipse inscrite, légèrement agrandie.
         leaked = best == 0 || TouchesBorder(interior) > 0.15;
@@ -285,6 +306,56 @@ public sealed class BubbleShape : IDisposable
             letterHeight = heights[(int)(heights.Count * 0.75)]; // capitales plutôt que ponctuation
         }
         return text;
+    }
+
+    /// <summary>
+    /// Coupe les passages étroits (fentes entre les traits d'un contour hérissé) qui relient l'intérieur au
+    /// reste de la page : érosion de plus en plus forte de la zone claire jusqu'à ce que la composante centrale
+    /// ne touche plus les bords, puis reconstruction de cette seule composante (dilatation limitée à la zone claire).
+    /// Retourne null si aucune taille ne donne un intérieur fermé et assez grand (cadre vraiment trop petit).
+    /// </summary>
+    private static Mat? CloseNarrowLeaks(Mat bright, (double Cx, double Cy, double Rx, double Ry) votesCenter)
+    {
+        var w = bright.Width; var h = bright.Height;
+        var (cx, cy, rx, ry) = votesCenter;
+        var maxK = Math.Max(5, Math.Min(w, h) / 6);
+        for (var k = 5; k <= maxK; k += Math.Max(2, k / 3))
+        {
+            using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(k, k));
+            using var core = bright.Erode(kernel);
+            using var labels = new Mat();
+            var n = Cv2.ConnectedComponents(core, labels, PixelConnectivity.Connectivity4);
+            if (n <= 1) return null;
+            var votes = new int[n];
+            var li = labels.GetGenericIndexer<int>();
+            for (var y = (int)(cy - ry); y < cy + ry; y++)
+            for (var x = (int)(cx - rx); x < cx + rx; x++)
+            {
+                if (y < 0 || y >= h || x < 0 || x >= w) continue;
+                var dx = (x - cx) / rx; var dy = (y - cy) / ry;
+                if (dx * dx + dy * dy > 1) continue;
+                var l = li[y, x];
+                if (l > 0) votes[l]++;
+            }
+            var best = Enumerable.Range(1, n - 1).MaxBy(l => votes[l]);
+            if (votes[best] == 0) return null;
+
+            using var component = new Mat();
+            Cv2.Compare(labels, Scalar.All(best), component, CmpTypes.EQ);
+            // Reconstruction : la composante retrouve sa taille, sans repasser par les fentes coupées.
+            Cv2.Dilate(component, component, Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(k + 2, k + 2)));
+            Cv2.BitwiseAnd(component, bright, component);
+            var interior = new Mat(bright.Size(), MatType.CV_8UC1, Scalar.All(0));
+            Cv2.FindContours(component, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxNone);
+            var largest = contours.OrderByDescending(c => Cv2.ContourArea(c)).Take(1).ToArray();
+            Cv2.DrawContours(interior, largest, -1, Scalar.All(255), thickness: -1);
+            Cv2.Dilate(interior, interior, Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3)));
+
+            // Fermé et assez grand pour être la bulle (pas un simple blanc entre deux lettres) : accepté.
+            if (TouchesBorder(interior) <= 0.05 && Cv2.CountNonZero(interior) >= 0.2 * w * h) return interior;
+            interior.Dispose();
+        }
+        return null;
     }
 
     private static double TouchesBorder(Mat mask)
