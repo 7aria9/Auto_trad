@@ -271,7 +271,9 @@ public sealed class BubbleShape : IDisposable
         {
             using var component = new Mat();
             Cv2.Compare(labels, Scalar.All(best), component, CmpTypes.EQ);
-            if (JoinAcrossFaintLines(gray, labels, stats, n, best, component, backgroundLevel))
+            var joined = JoinAcrossFaintLines(gray, labels, stats, n, best, component, backgroundLevel);
+            joined |= JoinTranslucentZones(gray, component, backgroundLevel);
+            if (joined)
             {
                 // Refermer la bande du trait entre les morceaux réunis avant de remplir le contour.
                 Cv2.MorphologyEx(component, component, MorphTypes.Close, Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)));
@@ -301,6 +303,47 @@ public sealed class BubbleShape : IDisposable
             else Cv2.BitwiseAnd(interior, ellipse, interior);
         }
         return interior;
+    }
+
+    /// <summary>
+    /// Bulle un peu transparente posée à cheval sur deux fonds (marge noire entre deux cases et dessin clair, par
+    /// exemple) : une partie paraît gris clair, l'autre blanche, et le seuil du blanc ne garde que la partie blanche.
+    /// On étend <paramref name="component"/> à toute la zone unie qui n'est pas assez sombre pour être du texte ou
+    /// le contour, si la partie ajoutée est grande, unie (pas du dessin) et ne fait pas fuir l'intérieur hors du cadre.
+    /// </summary>
+    private static bool JoinTranslucentZones(Mat gray, Mat component, double backgroundLevel)
+    {
+        var w = gray.Width; var h = gray.Height;
+        using var light = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.Binary);
+        using var eroded = light.Erode(Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3)));
+        using var labels = new Mat();
+        var n = Cv2.ConnectedComponents(eroded, labels, PixelConnectivity.Connectivity4);
+        if (n <= 1) return false;
+
+        // Zone claire qui contient l'essentiel de l'intérieur actuel.
+        var overlap = new int[n];
+        var li = labels.GetGenericIndexer<int>();
+        var ci = component.GetGenericIndexer<byte>();
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+            if (ci[y, x] != 0) overlap[li[y, x]]++;
+        var zone = Enumerable.Range(1, n - 1).MaxBy(l => overlap[l]);
+        if (overlap[zone] == 0) return false;
+
+        using var union = new Mat();
+        Cv2.Compare(labels, Scalar.All(zone), union, CmpTypes.EQ);
+        using var added = new Mat();
+        Cv2.Subtract(union, component, added);
+        if (Cv2.CountNonZero(added) < 0.03 * w * h) return false;
+        // Partie ajoutée unie : un fond de bulle, pas du dessin.
+        using var core = added.Erode(Cv2.GetStructuringElement(MorphShapes.Rect, new Size(5, 5)));
+        if (Cv2.CountNonZero(core) == 0) return false;
+        Cv2.MeanStdDev(gray, out _, out var std, core);
+        if (std.Val0 > 12) return false;
+        Cv2.BitwiseOr(union, component, union);
+        if (TouchesBorder(union) > Math.Max(0.15, TouchesBorder(component) + 0.03)) return false; // fuite : fond de page
+        union.CopyTo(component);
+        return true;
     }
 
     /// <summary>

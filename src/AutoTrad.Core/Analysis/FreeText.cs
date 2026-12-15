@@ -323,6 +323,38 @@ public static class FreeText
         using var shape = BubbleShape.Analyze(image, b);
         var interior = Cv2.CountNonZero(shape.Interior) / (double)(shape.Bounds.Width * shape.Bounds.Height);
         var level = Luma(shape.Background);
-        return level >= 215 && interior >= 0.3 && shape.UniformBackground;
+        if (level < 215 || interior < 0.3) return false;
+        // Bulle un peu transparente à cheval sur deux fonds : deux zones unies de clartés différentes.
+        return shape.UniformBackground || FlatBackground(image, shape);
+    }
+
+    /// <summary>
+    /// Fond de l'intérieur fait de zones unies (pas de dessin) : presque aucun pixel du fond, hors lettres,
+    /// n'a de variation locale marquée, même si sa clarté change d'une zone à l'autre.
+    /// </summary>
+    private static bool FlatBackground(Mat image, BubbleShape shape)
+    {
+        var b = shape.Bounds;
+        using var roi = new Mat(image, new Rect(b.X, b.Y, b.Width, b.Height));
+        using var gray = roi.Channels() == 1 ? roi.Clone() : roi.CvtColor(ColorConversionCodes.BGR2GRAY);
+        using var gx = gray.Sobel(MatType.CV_32F, 1, 0);
+        using var gy = gray.Sobel(MatType.CV_32F, 0, 1);
+        using var magnitude = new Mat();
+        Cv2.Magnitude(gx, gy, magnitude);
+        using var busy = magnitude.Threshold(40, 255, ThresholdTypes.Binary);
+        using var busy8 = new Mat();
+        busy.ConvertTo(busy8, MatType.CV_8UC1);
+
+        using var background = shape.Interior.Erode(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)));
+        using (var letters = shape.TextMask.Dilate(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9))))
+        using (var notLetters = new Mat())
+        {
+            Cv2.BitwiseNot(letters, notLetters);
+            Cv2.BitwiseAnd(background, notLetters, background);
+        }
+        var total = Cv2.CountNonZero(background);
+        if (total == 0) return false;
+        Cv2.BitwiseAnd(busy8, background, busy8);
+        return Cv2.CountNonZero(busy8) <= total * 0.03;
     }
 }
