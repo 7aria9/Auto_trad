@@ -271,6 +271,11 @@ public sealed class BubbleShape : IDisposable
         {
             using var component = new Mat();
             Cv2.Compare(labels, Scalar.All(best), component, CmpTypes.EQ);
+            if (JoinAcrossFaintLines(gray, labels, stats, n, best, component, backgroundLevel))
+            {
+                // Refermer la bande du trait entre les morceaux réunis avant de remplir le contour.
+                Cv2.MorphologyEx(component, component, MorphTypes.Close, Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)));
+            }
             // Combler les trous (les lettres) en remplissant le contour extérieur.
             Cv2.FindContours(component, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxNone);
             Cv2.DrawContours(interior, contours, -1, Scalar.All(255), thickness: -1);
@@ -296,6 +301,56 @@ public sealed class BubbleShape : IDisposable
             else Cv2.BitwiseAnd(interior, ellipse, interior);
         }
         return interior;
+    }
+
+    /// <summary>
+    /// Bulle un peu transparente posée sur le bord d'une case : le trait du bord se voit à travers, en gris clair,
+    /// et coupe l'intérieur en morceaux. On réunit à <paramref name="component"/> les grandes zones claires qui n'en
+    /// sont séparées que par un trait clair (pas par le contour noir de la bulle), sur une longue distance,
+    /// à condition que la réunion ne déborde pas plus du cadre. Retourne true si au moins une zone a été ajoutée.
+    /// </summary>
+    private static bool JoinAcrossFaintLines(Mat gray, Mat labels, Mat stats, int n, int best, Mat component, double backgroundLevel)
+    {
+        var w = gray.Width; var h = gray.Height;
+        var minArea = 0.03 * w * h;
+        var minContact = 0.3 * Math.Min(w, h);
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(7, 7));
+        using var dark = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.BinaryInv);
+        var candidates = Enumerable.Range(1, Math.Max(0, n - 1))
+            .Where(l => l != best && stats.At<int>(l, (int)ConnectedComponentsTypes.Area) >= minArea)
+            .OrderByDescending(l => stats.At<int>(l, (int)ConnectedComponentsTypes.Area))
+            .ToList();
+        var joined = false;
+        for (var changed = true; changed && candidates.Count > 0;)
+        {
+            changed = false;
+            using var near = component.Dilate(kernel);
+            foreach (var l in candidates)
+            {
+                using var piece = new Mat();
+                Cv2.Compare(labels, Scalar.All(l), piece, CmpTypes.EQ);
+                // Bande de contact : à quelques pixels des deux zones à la fois.
+                using var contact = piece.Dilate(kernel);
+                Cv2.BitwiseAnd(contact, near, contact);
+                var count = Cv2.CountNonZero(contact);
+                if (count == 0) continue;
+                var extent = Cv2.BoundingRect(contact);
+                if (Math.Max(extent.Width, extent.Height) < minContact) continue; // simple coin qui se touche
+                using var darkContact = new Mat();
+                Cv2.BitwiseAnd(dark, contact, darkContact);
+                // Contour de la bulle (noir) entre les deux : c'est l'extérieur, pas l'autre moitié de la bulle.
+                // Les lettres qui chevauchent le trait comptent aussi, d'où une limite assez large.
+                if (Cv2.CountNonZero(darkContact) > count * 0.5) continue;
+                using var union = new Mat();
+                Cv2.BitwiseOr(component, piece, union);
+                if (TouchesBorder(union) > Math.Max(0.15, TouchesBorder(component) + 0.03)) continue; // fuite : fond de page
+                union.CopyTo(component);
+                candidates.Remove(l);
+                joined = changed = true;
+                break;
+            }
+        }
+        return joined;
     }
 
     /// <summary>
