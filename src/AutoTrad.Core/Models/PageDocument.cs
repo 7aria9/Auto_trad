@@ -92,6 +92,8 @@ public sealed class Bubble
     public bool Edited { get; set; }
 
     public BubbleKind Kind { get; set; } = BubbleKind.Bubble;
+    /// <summary>Type choisi à la main dans la fiche : la relecture ne le change plus.</summary>
+    public bool KindChosen { get; set; }
     /// <summary>Texte libre : couche de couleur qui isole les lettres (ex. « B+ »), trouvée à la lecture.</summary>
     public string? TextChannel { get; set; }
 

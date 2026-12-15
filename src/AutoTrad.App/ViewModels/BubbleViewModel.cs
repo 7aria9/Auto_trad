@@ -122,6 +122,7 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         {
             if (value < 0 || (int)Model.Kind == value) return;
             Model.Kind = (BubbleKind)value;
+            Model.KindChosen = Model.Kind != BubbleKind.Auto;
             Model.TextChannel = null;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsFreeText));

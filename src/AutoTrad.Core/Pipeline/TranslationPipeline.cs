@@ -68,7 +68,13 @@ public sealed partial class TranslationPipeline(
                 if (b.Width < MinBubbleSize || b.Height < MinBubbleSize) continue;
                 if (page.Bubbles.Any(x => x.Bounds.IoU(b) > 0.3 || Contains(x.Bounds, b))) continue; // déjà une bulle
                 var bubble = new Bubble { Bounds = b, Confidence = 1, Kind = BubbleKind.FreeText };
-                ReadFreeText(image, bubble.Bounds, bubble);
+                if (FreeText.LooksLikeBubble(image, b))
+                {
+                    // Bulle que le détecteur a manquée (un peu transparente, coupée par le bord…) : c'est une bulle.
+                    bubble.Kind = BubbleKind.Bubble;
+                    bubble.SourceText = ReadBubble(image, b, bubble, page.Bubbles.Select(x => x.Bounds).ToList());
+                }
+                else ReadFreeText(image, bubble.Bounds, bubble);
                 if (bubble.SourceText.Count(char.IsLetter) >= 2) page.Bubbles.Add(bubble);
             }
             page.Renumber();
@@ -107,6 +113,13 @@ public sealed partial class TranslationPipeline(
             var box = patch?.Local ?? bubble.Bounds;
             if (bubble.Kind == BubbleKind.Auto)
                 bubble.Kind = FreeText.LooksLikeBubble(source, box) ? BubbleKind.Bubble : BubbleKind.FreeText;
+            else if (bubble.Kind == BubbleKind.FreeText && !bubble.KindChosen && FreeText.LooksLikeBubble(source, box))
+            {
+                // Cadre de texte libre trouvé à l'analyse, qui est en fait une bulle (bulle un peu transparente,
+                // par exemple) : lu, effacé et écrit comme une bulle.
+                bubble.Kind = BubbleKind.Bubble;
+                bubble.TextChannel = null;
+            }
             var previous = bubble.SourceText;
             string text;
             if (bubble.Kind == BubbleKind.FreeText)
@@ -114,16 +127,7 @@ public sealed partial class TranslationPipeline(
                 ReadFreeText(source, box, bubble);
                 text = bubble.SourceText;
             }
-            else
-            {
-                using var shape = BubbleShape.Analyze(source, box);
-                if (patch is null) shape.ExcludeNeighbours(box, NeighbourBoxes(page, bubble));
-                using var crop = new Mat(source, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
-                text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
-                var measure = TextStyleDetector.Measure(shape.TextMask, shape.LetterHeight);
-                bubble.TextWeight = measure?.Weight ?? 0;
-                bubble.TextSlant = measure?.Slant ?? 0;
-            }
+            else text = ReadBubble(source, box, bubble, patch is null ? NeighbourBoxes(page, bubble) : null);
             bubble.SourceText = previous;
             if (text != bubble.SourceText)
             {
@@ -139,6 +143,19 @@ public sealed partial class TranslationPipeline(
             page.Renumber();
         }
         TextStyleDetector.Classify(page.Bubbles);
+    }
+
+    /// <summary>Lit le texte d'une bulle (fond clair) et mesure le style des lettres.</summary>
+    private string ReadBubble(Mat source, Box box, Bubble bubble, IEnumerable<Box>? neighbours)
+    {
+        using var shape = BubbleShape.Analyze(source, box);
+        if (neighbours is not null) shape.ExcludeNeighbours(box, neighbours);
+        using var crop = new Mat(source, new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height));
+        var text = shape.LetterCount == 0 ? "" : ocr.Recognize(crop, shape.TextMask);
+        var measure = TextStyleDetector.Measure(shape.TextMask, shape.LetterHeight);
+        bubble.TextWeight = measure?.Weight ?? 0;
+        bubble.TextSlant = measure?.Slant ?? 0;
+        return text;
     }
 
     /// <summary>
