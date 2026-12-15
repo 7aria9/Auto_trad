@@ -23,10 +23,20 @@ public class CrossedBubbleTests(ITestOutputHelper output)
     private static readonly string[] Lines = ["I'VE GOT", "THIS GIFT SET", "OF SPAM LYING AROUND.", "I'M NOT EVEN GONNA", "EAT IT..."];
     private static readonly int[] Baselines = [140, 172, 210, 242, 274];
 
+    /// <summary>Cadre ajusté au plus près de la bulle (comme ceux de l'analyse sur la page 0007 de David).</summary>
+    private static readonly Box SnugFrame = new(49, 79, 422, 243);
+    /// <summary>Page coupée juste avant le bord droit de la bulle (bulle coupée par le bord de la page).</summary>
+    private const int ClippedWidth = 440;
+
     /// <param name="lineInside">Gris du trait vu à travers la bulle (null = celui du mélange à 80 %, 204) :
     /// sur la vraie page de David, le trait est plus foncé que sur sa capture réduite.</param>
-    internal static Mat Create(int? lineInside = null)
+    internal static Mat Create(int? lineInside = null, bool clipped = false)
     {
+        if (clipped)
+        {
+            using var full = Create(lineInside);
+            return new Mat(full, new Rect(0, 0, ClippedWidth, full.Height)).Clone();
+        }
         var img = new Mat(new Size(520, 420), MatType.CV_8UC3, Scalar.All(255));
         // Case du haut : fond clair et un objet sombre, bord de case noir ; dessous, la marge blanche de la page.
         img.Rectangle(new Rect(0, 0, 520, PanelBottom), new Scalar(220, 232, 240), -1);
@@ -57,16 +67,18 @@ public class CrossedBubbleTests(ITestOutputHelper output)
         return img;
     }
 
-    public static TheoryData<Box, int?> Frames => new()
+    public static TheoryData<Box, int?, bool> Frames => new()
     {
-        { Frame, null }, { NarrowFrame, null },
-        { Frame, 150 }, { NarrowFrame, 150 }, { Frame, 90 }, { NarrowFrame, 90 },
+        { Frame, null, false }, { NarrowFrame, null, false },
+        { Frame, 150, false }, { NarrowFrame, 150, false }, { Frame, 90, false }, { NarrowFrame, 90, false },
+        // Page 0007 : cadre ajusté au plus près, bulle coupée ou non par le bord de la page.
+        { SnugFrame, null, false }, { SnugFrame with { Width = ClippedWidth - SnugFrame.X }, null, true },
     };
 
     [Theory, MemberData(nameof(Frames))]
-    public void Trait_du_bord_de_case_ne_coupe_pas_la_bulle(Box frame, int? lineInside)
+    public void Trait_du_bord_de_case_ne_coupe_pas_la_bulle(Box frame, int? lineInside, bool clipped)
     {
-        using var img = Create(lineInside);
+        using var img = Create(lineInside, clipped);
         using var shape = BubbleShape.Analyze(img, frame);
         var inner = Cv2.BoundingRect(shape.Interior);
         output.WriteLine($"cadre {shape.Bounds}, intérieur {inner}, {shape.LetterCount} lettres");
@@ -86,9 +98,9 @@ public class CrossedBubbleTests(ITestOutputHelper output)
     }
 
     [Theory, MemberData(nameof(Frames))]
-    public void Tout_le_texte_est_efface(Box frame, int? lineInside)
+    public void Tout_le_texte_est_efface(Box frame, int? lineInside, bool clipped)
     {
-        using var img = Create(lineInside);
+        using var img = Create(lineInside, clipped);
         using (var shape = BubbleShape.Analyze(img, frame)) new OpenCvTextEraser().Erase(img, shape);
         using var gray = img.CvtColor(ColorConversionCodes.BGR2GRAY);
         // Le trait du bord de case, lui, fait partie du dessin : il peut rester.
@@ -112,5 +124,41 @@ public class CrossedBubbleTests(ITestOutputHelper output)
         // Coins bas du cadre : marge blanche de la page, hors de la bulle.
         Assert.Equal(0, ii[Frame.Height - 3, 3]);
         Assert.Equal(0, ii[Frame.Height - 3, Frame.Width - 4]);
+    }
+}
+
+/// <summary>
+/// Page 0007 de David (Fixtures/bord-de-case.png, extrait) : deux bulles traversées par le bord de case, coupées
+/// par le bord de la page (à droite pour « SPAM », à gauche pour « MIGHT AS WELL »), avec des cadres ajustés au
+/// plus près. Les deux moitiés touchent le cadre : la réunion était refusée comme une fuite.
+/// </summary>
+public class PanelEdgePageTests(ITestOutputHelper output)
+{
+    private static readonly string FixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "bord-de-case.png");
+
+    public static TheoryData<string, Box, int, int> Bubbles => new()
+    {
+        // nom, cadre, haut et bas du texte (dans l'extrait)
+        { "SPAM", new Box(285, 70, 435, 185), 100, 240 },
+        { "MIGHT AS WELL", new Box(0, 260, 395, 195), 290, 440 },
+    };
+
+    [Theory, MemberData(nameof(Bubbles))]
+    public void Toute_la_bulle_est_effacee(string name, Box frame, int textTop, int textBottom)
+    {
+        using var img = Cv2.ImRead(FixturePath);
+        using (var shape = BubbleShape.Analyze(img, frame))
+        {
+            var inner = Cv2.BoundingRect(shape.Interior);
+            output.WriteLine($"{name} : cadre {shape.Bounds}, intérieur {inner}, {shape.LetterCount} lettres");
+            Assert.True(shape.Bounds.Y + inner.Y < textTop && shape.Bounds.Y + inner.Bottom > textBottom, $"intérieur {inner}");
+            new OpenCvTextEraser().Erase(img, shape);
+        }
+        using var gray = img.CvtColor(ColorConversionCodes.BGR2GRAY);
+        // Zone du texte, loin du contour de la bulle.
+        var x0 = frame.X + 80;
+        using var zone = new Mat(gray, new Rect(x0, textTop, Math.Min(frame.Right - 80, img.Width) - x0, textBottom - textTop));
+        using var dark = zone.Threshold(60, 255, ThresholdTypes.BinaryInv);
+        Assert.True(Cv2.CountNonZero(dark) < 30, $"{Cv2.CountNonZero(dark)} pixels de texte restants");
     }
 }
