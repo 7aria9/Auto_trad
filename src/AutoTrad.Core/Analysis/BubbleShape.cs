@@ -212,7 +212,10 @@ public sealed class BubbleShape : IDisposable
         using var roi = new Mat(image, new Rect(b.X, b.Y, Math.Max(1, b.Width), Math.Max(1, b.Height)));
         using var gray = roi.Channels() == 1 ? roi.Clone() : roi.CvtColor(ColorConversionCodes.BGR2GRAY);
 
-        var interior = FindInterior(gray, out var backgroundLevel, out leaked);
+        // Côtés du cadre posés sur le bord de l'image : une bulle coupée par le bord de la page y touche
+        // sans pour autant fuir (il n'y a rien au-delà).
+        var pageEdges = new PageEdges(b.X <= 0, b.Y <= 0, b.Right >= image.Width, b.Bottom >= image.Height);
+        var interior = FindInterior(gray, pageEdges, out var backgroundLevel, out leaked);
         var text = FindText(gray, interior, backgroundLevel, frame, out var letterHeight, out var letterCount);
 
         // Couleur et uniformité du fond, hors lettres.
@@ -235,7 +238,7 @@ public sealed class BubbleShape : IDisposable
     /// On n'utilise PAS de fermeture morphologique large : elle ferait déborder la zone par-dessus
     /// le contour vers les marges blanches ou les nuages.
     /// </summary>
-    private static Mat FindInterior(Mat gray, out double backgroundLevel, out bool leaked)
+    private static Mat FindInterior(Mat gray, PageEdges pageEdges, out double backgroundLevel, out bool leaked)
     {
         var w = gray.Width; var h = gray.Height;
         // Niveau du fond : pixels clairs de la zone centrale (la bulle peut être légèrement teintée).
@@ -271,8 +274,8 @@ public sealed class BubbleShape : IDisposable
         {
             using var component = new Mat();
             Cv2.Compare(labels, Scalar.All(best), component, CmpTypes.EQ);
-            var joined = JoinAcrossFaintLines(gray, labels, stats, n, best, component, backgroundLevel);
-            joined |= JoinTranslucentZones(gray, component, backgroundLevel);
+            var joined = JoinAcrossFaintLines(gray, labels, stats, n, best, component, backgroundLevel, pageEdges);
+            joined |= JoinTranslucentZones(gray, component, backgroundLevel, pageEdges);
             if (joined)
             {
                 // Refermer la bande du trait entre les morceaux réunis avant de remplir le contour.
@@ -286,7 +289,7 @@ public sealed class BubbleShape : IDisposable
 
         // Bulle « cri » au contour hérissé : l'intérieur s'échappe par les fentes entre les traits jusqu'au fond
         // blanc de la page. On coupe ces passages étroits avant de conclure que le cadre est trop petit.
-        if (best > 0 && TouchesBorder(interior) > 0.15 && CloseNarrowLeaks(bright, votesCenter: (cx, cy, rx, ry)) is { } sealedInterior)
+        if (best > 0 && TouchesBorder(interior, pageEdges) > 0.15 && CloseNarrowLeaks(bright, (cx, cy, rx, ry), pageEdges) is { } sealedInterior)
         {
             interior.Dispose();
             interior = sealedInterior;
@@ -294,7 +297,7 @@ public sealed class BubbleShape : IDisposable
 
         // Si la zone touche largement les bords du rectangle, elle a fui (marge blanche, nuage…) :
         // on la limite à l'ellipse inscrite, légèrement agrandie.
-        leaked = best == 0 || TouchesBorder(interior) > 0.15;
+        leaked = best == 0 || TouchesBorder(interior, pageEdges) > 0.15;
         if (leaked)
         {
             using var ellipse = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
@@ -311,7 +314,7 @@ public sealed class BubbleShape : IDisposable
     /// On étend <paramref name="component"/> à toute la zone unie qui n'est pas assez sombre pour être du texte ou
     /// le contour, si la partie ajoutée est grande, unie (pas du dessin) et ne fait pas fuir l'intérieur hors du cadre.
     /// </summary>
-    private static bool JoinTranslucentZones(Mat gray, Mat component, double backgroundLevel)
+    private static bool JoinTranslucentZones(Mat gray, Mat component, double backgroundLevel, PageEdges pageEdges)
     {
         var w = gray.Width; var h = gray.Height;
         using var light = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.Binary);
@@ -341,7 +344,7 @@ public sealed class BubbleShape : IDisposable
         Cv2.MeanStdDev(gray, out _, out var std, core);
         if (std.Val0 > 12) return false;
         Cv2.BitwiseOr(union, component, union);
-        if (TouchesBorder(union) > Math.Max(0.15, TouchesBorder(component) + 0.03)) return false; // fuite : fond de page
+        if (TouchesBorder(union, pageEdges) > Math.Max(0.15, TouchesBorder(component, pageEdges) + 0.03)) return false; // fuite : fond de page
         union.CopyTo(component);
         return true;
     }
@@ -352,7 +355,7 @@ public sealed class BubbleShape : IDisposable
     /// sont séparées que par un trait clair (pas par le contour noir de la bulle), sur une longue distance,
     /// à condition que la réunion ne déborde pas plus du cadre. Retourne true si au moins une zone a été ajoutée.
     /// </summary>
-    private static bool JoinAcrossFaintLines(Mat gray, Mat labels, Mat stats, int n, int best, Mat component, double backgroundLevel)
+    private static bool JoinAcrossFaintLines(Mat gray, Mat labels, Mat stats, int n, int best, Mat component, double backgroundLevel, PageEdges pageEdges)
     {
         var w = gray.Width; var h = gray.Height;
         var minArea = 0.03 * w * h;
@@ -383,10 +386,15 @@ public sealed class BubbleShape : IDisposable
                 Cv2.BitwiseAnd(dark, contact, darkContact);
                 // Contour de la bulle (noir) entre les deux : c'est l'extérieur, pas l'autre moitié de la bulle.
                 // Les lettres qui chevauchent le trait comptent aussi, d'où une limite assez large.
-                if (Cv2.CountNonZero(darkContact) > count * 0.5) continue;
+                // Un trait foncé reste accepté s'il est droit (bord de case) : le contour d'une bulle est courbe.
+                var straight = Math.Min(extent.Width, extent.Height) <= 12;
+                if (!straight && Cv2.CountNonZero(darkContact) > count * 0.5) continue;
                 using var union = new Mat();
                 Cv2.BitwiseOr(component, piece, union);
-                if (TouchesBorder(union) > Math.Max(0.15, TouchesBorder(component) + 0.03)) continue; // fuite : fond de page
+                // Fuite vers le fond de la page : la réunion touche bien plus le cadre et n'a plus la forme ronde
+                // d'une bulle. Cadre ajusté au plus près : les deux moitiés touchent le cadre, mais forment une bulle.
+                if (TouchesBorder(union, pageEdges) > Math.Max(0.15, TouchesBorder(component, pageEdges) + 0.03)
+                    && Solidity(union) < 0.9) continue;
                 union.CopyTo(component);
                 candidates.Remove(l);
                 joined = changed = true;
@@ -407,6 +415,7 @@ public sealed class BubbleShape : IDisposable
 
         using var dark = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.BinaryInv);
         Cv2.BitwiseAnd(dark, interior, dark);
+        RemoveStraightLines(dark, interior);
 
         // Bande au bord de l'intérieur : un morceau de contour y passe l'essentiel de son temps.
         using var inner = interior.Erode(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)), borderType: BorderTypes.Constant, borderValue: Scalar.All(0));
@@ -461,12 +470,33 @@ public sealed class BubbleShape : IDisposable
     }
 
     /// <summary>
+    /// Bord de case vu à travers une bulle transparente : long trait droit, horizontal ou vertical, qui touche
+    /// des lettres et en ferait un seul gros morceau (écarté comme du dessin). On l'enlève des pixels sombres ;
+    /// les lettres qu'il traverse gardent le reste de leurs traits.
+    /// </summary>
+    private static void RemoveStraightLines(Mat dark, Mat interior)
+    {
+        var box = Cv2.BoundingRect(interior);
+        if (box.Width < 20 || box.Height < 20) return;
+        using var lines = new Mat(dark.Size(), MatType.CV_8UC1, Scalar.All(0));
+        foreach (var size in new[] { new Size(Math.Max(20, box.Width * 2 / 5), 1), new Size(1, Math.Max(20, box.Height * 2 / 5)) })
+        {
+            using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, size);
+            using var found = dark.MorphologyEx(MorphTypes.Open, kernel);
+            Cv2.BitwiseOr(lines, found, lines);
+        }
+        if (Cv2.CountNonZero(lines) == 0) return;
+        Cv2.Dilate(lines, lines, Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3)));
+        Cv2.Subtract(dark, lines, dark);
+    }
+
+    /// <summary>
     /// Coupe les passages étroits (fentes entre les traits d'un contour hérissé) qui relient l'intérieur au
     /// reste de la page : érosion de plus en plus forte de la zone claire jusqu'à ce que la composante centrale
     /// ne touche plus les bords, puis reconstruction de cette seule composante (dilatation limitée à la zone claire).
     /// Retourne null si aucune taille ne donne un intérieur fermé et assez grand (cadre vraiment trop petit).
     /// </summary>
-    private static Mat? CloseNarrowLeaks(Mat bright, (double Cx, double Cy, double Rx, double Ry) votesCenter)
+    private static Mat? CloseNarrowLeaks(Mat bright, (double Cx, double Cy, double Rx, double Ry) votesCenter, PageEdges pageEdges)
     {
         var w = bright.Width; var h = bright.Height;
         var (cx, cy, rx, ry) = votesCenter;
@@ -504,20 +534,41 @@ public sealed class BubbleShape : IDisposable
             Cv2.Dilate(interior, interior, Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3)));
 
             // Fermé et assez grand pour être la bulle (pas un simple blanc entre deux lettres) : accepté.
-            if (TouchesBorder(interior) <= 0.05 && Cv2.CountNonZero(interior) >= 0.2 * w * h) return interior;
+            if (TouchesBorder(interior, pageEdges) <= 0.05 && Cv2.CountNonZero(interior) >= 0.2 * w * h) return interior;
             interior.Dispose();
         }
         return null;
     }
 
-    private static double TouchesBorder(Mat mask)
+    /// <summary>Surface de la zone (trous comblés) rapportée à celle de son enveloppe convexe : proche de 1 pour une bulle.</summary>
+    private static double Solidity(Mat mask)
+    {
+        using var closed = mask.MorphologyEx(MorphTypes.Close, Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)));
+        Cv2.FindContours(closed, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+        if (contours.Length == 0) return 0;
+        var largest = contours.MaxBy(c => Cv2.ContourArea(c))!;
+        var hull = Cv2.ConvexHull(largest);
+        var hullArea = Cv2.ContourArea(hull);
+        return hullArea <= 0 ? 0 : Cv2.ContourArea(largest) / hullArea;
+    }
+
+    /// <summary>Côtés du cadre analysé qui sont sur le bord de l'image.</summary>
+    private readonly record struct PageEdges(bool Left, bool Top, bool Right, bool Bottom);
+
+    /// <summary>
+    /// Part du tour du cadre touchée par la zone. Les côtés posés sur le bord de l'image ne comptent pas :
+    /// une bulle coupée par le bord de la page y touche sans fuir.
+    /// </summary>
+    private static double TouchesBorder(Mat mask, PageEdges edges = default)
     {
         var w = mask.Width; var h = mask.Height;
         var idx = mask.GetGenericIndexer<byte>();
-        var touching = 0;
-        for (var x = 0; x < w; x++) { if (idx[0, x] != 0) touching++; if (idx[h - 1, x] != 0) touching++; }
-        for (var y = 0; y < h; y++) { if (idx[y, 0] != 0) touching++; if (idx[y, w - 1] != 0) touching++; }
-        return touching / (2.0 * (w + h));
+        int touching = 0, length = 0;
+        if (!edges.Top) { length += w; for (var x = 0; x < w; x++) if (idx[0, x] != 0) touching++; }
+        if (!edges.Bottom) { length += w; for (var x = 0; x < w; x++) if (idx[h - 1, x] != 0) touching++; }
+        if (!edges.Left) { length += h; for (var y = 0; y < h; y++) if (idx[y, 0] != 0) touching++; }
+        if (!edges.Right) { length += h; for (var y = 0; y < h; y++) if (idx[y, w - 1] != 0) touching++; }
+        return length == 0 ? 0 : touching / (double)length;
     }
 
     private static double Percentile(Mat gray, double p)
