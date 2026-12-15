@@ -23,7 +23,9 @@ public class CrossedBubbleTests(ITestOutputHelper output)
     private static readonly string[] Lines = ["I'VE GOT", "THIS GIFT SET", "OF SPAM LYING AROUND.", "I'M NOT EVEN GONNA", "EAT IT..."];
     private static readonly int[] Baselines = [140, 172, 210, 242, 274];
 
-    internal static Mat Create()
+    /// <param name="lineInside">Gris du trait vu à travers la bulle (null = celui du mélange à 80 %, 204) :
+    /// sur la vraie page de David, le trait est plus foncé que sur sa capture réduite.</param>
+    internal static Mat Create(int? lineInside = null)
     {
         var img = new Mat(new Size(520, 420), MatType.CV_8UC3, Scalar.All(255));
         // Case du haut : fond clair et un objet sombre, bord de case noir ; dessous, la marge blanche de la page.
@@ -38,6 +40,13 @@ public class CrossedBubbleTests(ITestOutputHelper output)
         using var blend = new Mat();
         Cv2.AddWeighted(white, 0.8, img, 0.2, 0, blend);
         blend.CopyTo(img, mask);
+        if (lineInside is { } g)
+        {
+            using var line = new Mat(img.Size(), MatType.CV_8UC1, Scalar.All(0));
+            line.Line(new Point(0, PanelBottom), new Point(519, PanelBottom), Scalar.All(255), 2);
+            Cv2.BitwiseAnd(line, mask, line);
+            img.SetTo(Scalar.All(g), line);
+        }
         img.Ellipse(Center, Axes, 0, 0, 360, Scalar.All(0), 2, LineTypes.AntiAlias);
 
         for (var i = 0; i < Lines.Length; i++)
@@ -48,12 +57,16 @@ public class CrossedBubbleTests(ITestOutputHelper output)
         return img;
     }
 
-    public static TheoryData<Box> Frames => new() { Frame, NarrowFrame };
+    public static TheoryData<Box, int?> Frames => new()
+    {
+        { Frame, null }, { NarrowFrame, null },
+        { Frame, 150 }, { NarrowFrame, 150 }, { Frame, 90 }, { NarrowFrame, 90 },
+    };
 
     [Theory, MemberData(nameof(Frames))]
-    public void Trait_du_bord_de_case_ne_coupe_pas_la_bulle(Box frame)
+    public void Trait_du_bord_de_case_ne_coupe_pas_la_bulle(Box frame, int? lineInside)
     {
-        using var img = Create();
+        using var img = Create(lineInside);
         using var shape = BubbleShape.Analyze(img, frame);
         var inner = Cv2.BoundingRect(shape.Interior);
         output.WriteLine($"cadre {shape.Bounds}, intérieur {inner}, {shape.LetterCount} lettres");
@@ -73,12 +86,16 @@ public class CrossedBubbleTests(ITestOutputHelper output)
     }
 
     [Theory, MemberData(nameof(Frames))]
-    public void Tout_le_texte_est_efface(Box frame)
+    public void Tout_le_texte_est_efface(Box frame, int? lineInside)
     {
-        using var img = Create();
+        using var img = Create(lineInside);
         using (var shape = BubbleShape.Analyze(img, frame)) new OpenCvTextEraser().Erase(img, shape);
         using var gray = img.CvtColor(ColorConversionCodes.BGR2GRAY);
-        foreach (var baseline in Baselines)
+        // Le trait du bord de case, lui, fait partie du dessin : il peut rester.
+        gray.Rectangle(new Rect(0, PanelBottom - 2, gray.Width, 5), Scalar.All(255), -1);
+        // Trait foncé : l'effacement OpenCV étale un peu de gris autour du trait sur la ligne qu'il traverse
+        // (LaMa redessine le trait) ; cette ligne est vérifiée dans le masque des lettres par l'autre test.
+        foreach (var baseline in lineInside is null ? Baselines : Baselines.Where(b => Math.Abs(b - PanelBottom) > 20))
         {
             using var row = new Mat(gray, new Rect(150, baseline - 16, 220, 18));
             using var dark = row.Threshold(100, 255, ThresholdTypes.BinaryInv);

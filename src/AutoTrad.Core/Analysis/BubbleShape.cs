@@ -383,7 +383,9 @@ public sealed class BubbleShape : IDisposable
                 Cv2.BitwiseAnd(dark, contact, darkContact);
                 // Contour de la bulle (noir) entre les deux : c'est l'extérieur, pas l'autre moitié de la bulle.
                 // Les lettres qui chevauchent le trait comptent aussi, d'où une limite assez large.
-                if (Cv2.CountNonZero(darkContact) > count * 0.5) continue;
+                // Un trait foncé reste accepté s'il est droit (bord de case) : le contour d'une bulle est courbe.
+                var straight = Math.Min(extent.Width, extent.Height) <= 12;
+                if (!straight && Cv2.CountNonZero(darkContact) > count * 0.5) continue;
                 using var union = new Mat();
                 Cv2.BitwiseOr(component, piece, union);
                 if (TouchesBorder(union) > Math.Max(0.15, TouchesBorder(component) + 0.03)) continue; // fuite : fond de page
@@ -407,6 +409,7 @@ public sealed class BubbleShape : IDisposable
 
         using var dark = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.BinaryInv);
         Cv2.BitwiseAnd(dark, interior, dark);
+        RemoveStraightLines(dark, interior);
 
         // Bande au bord de l'intérieur : un morceau de contour y passe l'essentiel de son temps.
         using var inner = interior.Erode(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)), borderType: BorderTypes.Constant, borderValue: Scalar.All(0));
@@ -458,6 +461,27 @@ public sealed class BubbleShape : IDisposable
             letterHeight = heights[(int)(heights.Count * 0.75)]; // capitales plutôt que ponctuation
         }
         return text;
+    }
+
+    /// <summary>
+    /// Bord de case vu à travers une bulle transparente : long trait droit, horizontal ou vertical, qui touche
+    /// des lettres et en ferait un seul gros morceau (écarté comme du dessin). On l'enlève des pixels sombres ;
+    /// les lettres qu'il traverse gardent le reste de leurs traits.
+    /// </summary>
+    private static void RemoveStraightLines(Mat dark, Mat interior)
+    {
+        var box = Cv2.BoundingRect(interior);
+        if (box.Width < 20 || box.Height < 20) return;
+        using var lines = new Mat(dark.Size(), MatType.CV_8UC1, Scalar.All(0));
+        foreach (var size in new[] { new Size(Math.Max(20, box.Width * 2 / 5), 1), new Size(1, Math.Max(20, box.Height * 2 / 5)) })
+        {
+            using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, size);
+            using var found = dark.MorphologyEx(MorphTypes.Open, kernel);
+            Cv2.BitwiseOr(lines, found, lines);
+        }
+        if (Cv2.CountNonZero(lines) == 0) return;
+        Cv2.Dilate(lines, lines, Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3)));
+        Cv2.Subtract(dark, lines, dark);
     }
 
     /// <summary>
