@@ -71,6 +71,22 @@ public enum TextFont
     Title = 2,
 }
 
+/// <summary>Position verticale de la traduction dans le cadre.</summary>
+public enum TextVertical
+{
+    Middle = 0,
+    Top = 1,
+    Bottom = 2,
+}
+
+/// <summary>Position horizontale de la traduction dans le cadre.</summary>
+public enum TextHorizontal
+{
+    Center = 0,
+    Left = 1,
+    Right = 2,
+}
+
 /// <summary>Une bulle de dialogue détectée, avec son texte d'origine et sa traduction.</summary>
 public sealed class Bubble
 {
@@ -111,6 +127,11 @@ public sealed class Bubble
 
     /// <summary>Police de la traduction : Auto, police des bulles ou police des titres.</summary>
     public TextFont Font { get; set; } = TextFont.Auto;
+
+    /// <summary>Position verticale de la traduction dans le cadre : au milieu par défaut.</summary>
+    public TextVertical Vertical { get; set; } = TextVertical.Middle;
+    /// <summary>Position horizontale de la traduction dans le cadre : au centre par défaut.</summary>
+    public TextHorizontal Horizontal { get; set; } = TextHorizontal.Center;
 
     /// <summary>Style réellement utilisé pour écrire la traduction.</summary>
     [JsonIgnore]

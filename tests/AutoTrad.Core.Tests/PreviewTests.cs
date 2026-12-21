@@ -43,6 +43,14 @@ public class PreviewTests
         Assert.Equal(1, pipeline.RenderPreview(page).RedrawnBubbles);
         Assert.Equal(2, eraser.Calls);
 
+        // Position du texte dans le cadre : réécriture seulement.
+        page.Bubbles[1].Vertical = TextVertical.Top;
+        page.Bubbles[1].Horizontal = TextHorizontal.Left;
+        var placed = pipeline.RenderPreview(page);
+        Assert.Equal(1, placed.RedrawnBubbles);
+        Assert.Equal(2, eraser.Calls);
+        AssertSameAsFullRender(page, placed);
+
         // Cadre déplacé : cette bulle seule est effacée à nouveau, l'ancienne place retrouve l'image d'origine.
         page.Bubbles[1].Bounds = page.Bubbles[1].Bounds with { X = page.Bubbles[1].Bounds.X - 6, Y = page.Bubbles[1].Bounds.Y + 4 };
         var moved = pipeline.RenderPreview(page);

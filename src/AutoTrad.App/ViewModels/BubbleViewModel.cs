@@ -161,6 +161,38 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         }
     }
 
+    /// <summary>Positions verticales, dans l'ordre de lecture (haut, milieu, bas).</summary>
+    private static readonly TextVertical[] Verticals = [TextVertical.Top, TextVertical.Middle, TextVertical.Bottom];
+    public static string[] VerticalChoices { get; } = ["Haut", "Milieu", "Bas"];
+
+    public int VerticalIndex
+    {
+        get => Array.IndexOf(Verticals, Model.Vertical);
+        set
+        {
+            if (value < 0 || Model.Vertical == Verticals[value]) return;
+            Model.Vertical = Verticals[value];
+            OnPropertyChanged();
+            StyleChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Positions horizontales, dans l'ordre de lecture (gauche, centre, droite).</summary>
+    private static readonly TextHorizontal[] Horizontals = [TextHorizontal.Left, TextHorizontal.Center, TextHorizontal.Right];
+    public static string[] HorizontalChoices { get; } = ["Gauche", "Centre", "Droite"];
+
+    public int HorizontalIndex
+    {
+        get => Array.IndexOf(Horizontals, Model.Horizontal);
+        set
+        {
+            if (value < 0 || Model.Horizontal == Horizontals[value]) return;
+            Model.Horizontal = Horizontals[value];
+            OnPropertyChanged();
+            StyleChanged?.Invoke();
+        }
+    }
+
     public bool IsFreeText => Model.Kind == BubbleKind.FreeText;
 
     public string DetectedStyleText => Model.DetectedStyle == FontVariant.Auto

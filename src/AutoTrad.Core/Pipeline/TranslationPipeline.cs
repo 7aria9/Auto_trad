@@ -350,14 +350,14 @@ public sealed partial class TranslationPipeline(
     {
         if (patch is null)
         {
-            renderer.Draw(canvas, b.Bounds, b.TranslatedText, shape, b.EffectiveStyle, b.SourceText, b.Outline, b.Font);
+            renderer.Draw(canvas, b.Bounds, b.TranslatedText, shape, b.EffectiveStyle, b.SourceText, b.Outline, b.Font, b.Vertical, b.Horizontal);
             return;
         }
         canvas.Save();
         canvas.Translate((float)patch.Center.X, (float)patch.Center.Y);
         canvas.RotateDegrees((float)patch.Angle);
         canvas.Translate(-patch.Image.Width / 2f, -patch.Image.Height / 2f);
-        renderer.Draw(canvas, patch.Local, b.TranslatedText, shape, b.EffectiveStyle, b.SourceText, b.Outline, b.Font);
+        renderer.Draw(canvas, patch.Local, b.TranslatedText, shape, b.EffectiveStyle, b.SourceText, b.Outline, b.Font, b.Vertical, b.Horizontal);
         canvas.Restore();
     }
 

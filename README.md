@@ -88,7 +88,8 @@ marchent aussi. En attendant, Comic Neue (licence libre OFL, livrée) est utilis
 4. **2 · Traduire** (F7) : seules les bulles sans traduction sont envoyées, vos corrections sont gardées.
    Le bouton **Traduire** d'une fiche retraduit cette seule bulle, le reste de la page servant de contexte.
 5. **Relire** dans la colonne de droite : corriger la traduction, cocher **Validée** ou **Ignorer**, changer
-   si besoin le type (bulle ou texte libre) et la **Police** (Auto = style détecté). L'image et la liste
+   si besoin le type (bulle ou texte libre) et la **Police** (Auto = style détecté). Le texte est écrit au
+   milieu du cadre ; **Position** le place en haut ou en bas, à gauche ou à droite. L'image et la liste
    défilent ensemble : faire défiler l'image amène les fiches des bulles visibles, et inversement.
    Cadre rouge = à valider, vert = validée, orange = texte à relire, violet = texte libre.
 6. **Aperçu** (F6) pour voir le rendu final. **Enregistrer le projet** (Ctrl+S) pour reprendre plus tard.
