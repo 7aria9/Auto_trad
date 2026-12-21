@@ -570,10 +570,20 @@
                       <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.OutlineChoices}" SelectedIndex="{Binding OutlineIndex}"
                                 MinWidth="90" FontSize="12"
                                 ToolTip.Tip="Contour autour du texte traduit. Auto : contour blanc des Options pour une bulle, contour et halo d'origine pour un texte libre. Blanc : contour blanc net. Aucun : lettres sans contour ni halo." />
-                      <TextBlock Text="Famille" VerticalAlignment="Center" FontSize="12" Classes="muted" Margin="8,0,0,0"
-                                 IsVisible="{Binding IsFreeText}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="Position" VerticalAlignment="Center" FontSize="12" Classes="muted" />
+                      <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.VerticalChoices}" SelectedIndex="{Binding VerticalIndex}"
+                                MinWidth="95" FontSize="12"
+                                ToolTip.Tip="Position verticale du texte traduit dans le cadre. Le texte reste à l'intérieur de la bulle." />
+                      <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.HorizontalChoices}" SelectedIndex="{Binding HorizontalIndex}"
+                                MinWidth="95" FontSize="12"
+                                ToolTip.Tip="Position horizontale du texte traduit dans le cadre. Le texte reste à l'intérieur de la bulle." />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsFreeText}">
+                      <TextBlock Text="Famille" VerticalAlignment="Center" FontSize="12" Classes="muted" />
                       <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.FontChoices}" SelectedIndex="{Binding FontIndex}"
-                                MinWidth="90" FontSize="12" IsVisible="{Binding IsFreeText}"
+                                MinWidth="90" FontSize="12"
                                 ToolTip.Tip="Police du texte libre. Bulles : la police des bulles (Komika Text). Titres : la police des titres (Komika Title). Auto : celle choisie dans Options › Texte." />
                     </StackPanel>
                   </StackPanel>

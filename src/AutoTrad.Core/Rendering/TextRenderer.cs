@@ -82,19 +82,22 @@ public sealed class TextRenderer : IDisposable
 
     /// <param name="font">Police : Auto (bulles pour une bulle, réglage des Options pour un texte libre), bulles ou titres.</param>
     /// <param name="outline">Contour : Auto (Options pour une bulle, original pour un texte libre), blanc ou aucun.</param>
+    /// <param name="vertical">Position verticale du texte dans le cadre.</param>
+    /// <param name="horizontal">Position horizontale du texte dans le cadre.</param>
     public void Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
-        string? sourceText = null, TextOutline outline = TextOutline.Auto, TextFont font = TextFont.Auto)
+        string? sourceText = null, TextOutline outline = TextOutline.Auto, TextFont font = TextFont.Auto,
+        TextVertical vertical = TextVertical.Middle, TextHorizontal horizontal = TextHorizontal.Center)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         if (shape?.Effect is { } effect)
         {
-            var freeLayout = Layout(text, bubble, shape, variant, sourceText, font);
+            var freeLayout = Layout(text, bubble, shape, variant, sourceText, font, vertical, horizontal);
             var ratio = shape.LetterHeight > 0 ? (float)(freeLayout.FontSize * 0.72 / shape.LetterHeight) : 1f;
             DrawWithEffect(canvas, freeLayout, FontsFor(true, font).Get(variant), effect, Math.Clamp(ratio, 0.4f, 1.5f), outline);
             return;
         }
         var face = FontsFor(shape?.IsFreeText == true, font).Get(variant);
-        var layout = Layout(text, bubble, shape, variant, sourceText, font);
+        var layout = Layout(text, bubble, shape, variant, sourceText, font, vertical, horizontal);
         var strokeWidth = BubbleStrokeWidth(outline, layout.FontSize);
 
         using var fill = face.CreatePaint(layout.FontSize);
@@ -128,7 +131,8 @@ public sealed class TextRenderer : IDisposable
 
     /// <summary>Calcule la mise en page : taille de police et position de chaque ligne.</summary>
     public TextLayout Layout(string text, Box bubble, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
-        string? sourceText = null, TextFont font = TextFont.Auto)
+        string? sourceText = null, TextFont font = TextFont.Auto,
+        TextVertical vertical = TextVertical.Middle, TextHorizontal horizontal = TextHorizontal.Center)
     {
         var free = shape?.IsFreeText == true;
         var face = FontsFor(free, font).Get(variant);
@@ -140,11 +144,15 @@ public sealed class TextRenderer : IDisposable
         text = KeepFrenchPunctuation(text);
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-        Func<float, float, (float L, float R)?> span = shape is not null
-            ? shape.HorizontalSpan
-            : (y0, y1) => EllipseSpan(bubble, y0, y1);
-        var (top, bottom, centerY) = shape?.VerticalExtent()
-            ?? (bubble.Y + bubble.Height * _style.PaddingY, bubble.Bottom - bubble.Height * _style.PaddingY, bubble.Y + bubble.Height / 2f);
+        // Zone où l'on peut écrire : l'intérieur de la bulle, ou l'ellipse inscrite si la forme est inconnue.
+        var inFrame = new Zone(bubble.Y + bubble.Height * _style.PaddingY, bubble.Bottom - bubble.Height * _style.PaddingY,
+            bubble.Y + bubble.Height / 2f, (y0, y1) => EllipseSpan(bubble, y0, y1));
+        var zone = inFrame;
+        if (shape is not null)
+        {
+            var (top, bottom, centerY) = shape.VerticalExtent();
+            zone = new Zone(top, bottom, centerY, shape.HorizontalSpan);
+        }
 
         // Texte libre : pas de plafond fixe, seule la taille d'origine compte (un titre peut être très grand).
         var maxSize = free ? Math.Max(_style.MaxFontSize, bubble.Height) : _style.MaxFontSize;
@@ -152,38 +160,82 @@ public sealed class TextRenderer : IDisposable
             maxSize = Math.Min(maxSize, (float)(shape.LetterHeight / 0.72 * _style.MaxScaleVsOriginal)); // hauteur des capitales ≈ 0,72 × taille
         maxSize = Math.Max(maxSize, _style.MinFontSize);
 
-        var result = FitLayout(face, words, maxSize, top, bottom, centerY, span);
-        if (result is not null) return result;
+        if (Place(zone) is { } result) return result;
 
         // La forme mesurée ne laisse pas la place d'écrire (intérieur mal estimé : contour hérissé, dessin…) :
-        // repli sur l'ellipse inscrite dans le cadre, centrée, plutôt que du texte minuscule au bord de la bulle.
-        if (shape is not null && !free)
+        // repli sur l'ellipse inscrite dans le cadre plutôt que du texte minuscule au bord de la bulle.
+        if (shape is not null && !free && Place(inFrame) is { } fallback) return fallback;
+        return ForcedLayout(face, words, bubble, vertical, horizontal);
+
+        TextLayout? Place(Zone z) => FitCentered(face, words, maxSize, bubble, z, horizontal) is { } centered
+            ? MoveVertically(face, words, centered, bubble, z, vertical, horizontal)
+            : null;
+    }
+
+    /// <summary>Zone où l'on peut écrire : haut, bas, centre et largeur disponible entre deux hauteurs.</summary>
+    private sealed record Zone(float Top, float Bottom, float CenterY, Func<float, float, (float L, float R)?> Span);
+
+    /// <summary>
+    /// Met le texte au milieu du cadre. Si ce milieu est mal placé dans la bulle (cadre décalé), le texte y serait
+    /// nettement plus petit : on se rapproche alors du centre de la bulle, juste assez pour garder une taille normale.
+    /// </summary>
+    private TextLayout? FitCentered(FontFace face, string[] words, float maxSize, Box frame, Zone zone, TextHorizontal horizontal)
+    {
+        var frameCenter = frame.Y + frame.Height / 2f;
+        var inFrame = FitLayout(face, words, maxSize, frameCenter, frame, zone, horizontal);
+        if (Math.Abs(frameCenter - zone.CenterY) < 1 || inFrame?.FontSize >= maxSize) return inFrame;
+        var inZone = FitLayout(face, words, maxSize, zone.CenterY, frame, zone, horizontal);
+        if (inZone is null) return inFrame;
+
+        var enough = inZone.FontSize * 0.9f;
+        if (inFrame?.FontSize >= enough) return inFrame;
+        for (var t = 0.25f; t < 1; t += 0.25f)
         {
-            var frameTop = bubble.Y + bubble.Height * _style.PaddingY;
-            var frameBottom = bubble.Bottom - bubble.Height * _style.PaddingY;
-            var frameCenter = bubble.Y + bubble.Height / 2f;
-            if (FitLayout(face, words, maxSize, frameTop, frameBottom, frameCenter, (y0, y1) => EllipseSpan(bubble, y0, y1)) is { } inFrame)
-                return inFrame;
-            centerY = frameCenter;
+            var center = frameCenter + (zone.CenterY - frameCenter) * t;
+            if (FitLayout(face, words, maxSize, center, frame, zone, horizontal) is { } between && between.FontSize >= enough)
+                return between;
         }
-        return ForcedLayout(face, words, bubble, centerY);
+        return inZone;
+    }
+
+    /// <summary>
+    /// Haut ou bas : même taille et même nombre de lignes qu'au milieu, le bloc est glissé le plus près possible du
+    /// bord du cadre où il tient encore (le haut et le bas d'un ovale sont trop étroits pour la première ligne).
+    /// </summary>
+    private TextLayout MoveVertically(FontFace face, string[] words, TextLayout centered, Box frame, Zone zone,
+        TextVertical vertical, TextHorizontal horizontal)
+    {
+        if (vertical == TextVertical.Middle) return centered;
+        using var paint = face.CreatePaint(centered.FontSize);
+        var n = centered.Lines.Count;
+        var height = n * centered.LineHeight;
+        var from = centered.Lines[0].Baseline - BaselineOffset(paint, centered.LineHeight);
+        var target = vertical == TextVertical.Top ? Math.Max(frame.Y, zone.Top) : Math.Min(frame.Bottom, zone.Bottom) - height;
+        target = Math.Clamp(target, Math.Min(zone.Top, from), Math.Max(zone.Bottom - height, from));
+        var steps = (int)Math.Ceiling(Math.Abs(from - target) / Math.Max(1, centered.FontSize / 8));
+        for (var i = 0; i < steps; i++)
+        {
+            var blockTop = target + (from - target) * i / steps;
+            if (PlaceBalanced(words, paint, n, blockTop, centered.LineHeight, frame, zone, horizontal) is { } lines)
+                return centered with { Lines = lines };
+        }
+        return centered;
     }
 
     /// <summary>Plus grande taille (entre le minimum et <paramref name="maxSize"/>) qui tient dans la zone, ou null.</summary>
-    private TextLayout? FitLayout(FontFace face, string[] words, float maxSize, float top, float bottom, float centerY,
-        Func<float, float, (float L, float R)?> span)
+    private TextLayout? FitLayout(FontFace face, string[] words, float maxSize, float centerY, Box frame, Zone zone, TextHorizontal horizontal)
     {
         TextLayout? best = null;
         float lo = _style.MinFontSize, hi = maxSize;
-        if (TryLayout(face, words, hi, top, bottom, centerY, span) is { } atMax) return atMax;
+        if (TryLayout(face, words, hi, centerY, frame, zone, horizontal) is { } atMax) return atMax;
         while (hi - lo > 0.5f)
         {
             var size = (lo + hi) / 2;
-            var layout = TryLayout(face, words, size, top, bottom, centerY, span);
+            var layout = TryLayout(face, words, size, centerY, frame, zone, horizontal);
             if (layout is not null) { best = layout; lo = size; }
             else hi = size;
         }
-        return best ?? TryLayout(face, words, _style.MinFontSize, top, bottom, centerY, span);
+        return best ?? TryLayout(face, words, _style.MinFontSize, centerY, frame, zone, horizontal);
     }
 
     /// <summary>
@@ -242,42 +294,47 @@ public sealed class TextRenderer : IDisposable
     private static SKColor ToSk(OpenCvSharp.Scalar bgr) =>
         new((byte)Math.Clamp(bgr.Val2, 0, 255), (byte)Math.Clamp(bgr.Val1, 0, 255), (byte)Math.Clamp(bgr.Val0, 0, 255));
 
-    /// <summary>Essaie de placer les mots à cette taille, avec 1, 2, 3… lignes centrées verticalement.</summary>
-    private TextLayout? TryLayout(FontFace face, string[] words, float size, float top, float bottom, float centerY, Func<float, float, (float L, float R)?> span)
+    /// <summary>Essaie de placer les mots à cette taille, avec 1, 2, 3… lignes centrées sur <paramref name="centerY"/>.</summary>
+    private TextLayout? TryLayout(FontFace face, string[] words, float size, float centerY, Box frame, Zone zone, TextHorizontal horizontal)
     {
         using var paint = face.CreatePaint(size);
         var lineHeight = size * _style.LineSpacing;
-        var ascent = -paint.FontMetrics.Ascent;
-        var capTop = size * 0.15f; // haut des capitales sous l'ascendante
-        var maxLines = (int)((bottom - top) / lineHeight);
+        var maxLines = (int)((zone.Bottom - zone.Top) / lineHeight);
 
         for (var n = 1; n <= Math.Max(1, maxLines); n++)
         {
-            var blockTop = Math.Max(top, centerY - n * lineHeight / 2);
-            if (blockTop + n * lineHeight > bottom + 1) blockTop = bottom - n * lineHeight;
-            if (blockTop < top - 1) return null;
-
-            // Lignes équilibrées : on cherche la largeur utile la plus faible qui permet encore de tout placer,
-            // pour éviter une première ligne pleine et une dernière ligne d'un seul mot.
-            for (var fill = 0.55f; fill <= 1.001f; fill += 0.05f)
-            {
-                var lines = PlaceLines(words, paint, n, blockTop, lineHeight, capTop, ascent, fill, span);
-                if (lines is not null) return new TextLayout(size, lines, lineHeight);
-            }
+            var blockTop = Math.Max(zone.Top, centerY - n * lineHeight / 2);
+            if (blockTop + n * lineHeight > zone.Bottom + 1) blockTop = zone.Bottom - n * lineHeight;
+            if (blockTop < zone.Top - 1) return null;
+            if (PlaceBalanced(words, paint, n, blockTop, lineHeight, frame, zone, horizontal) is { } lines)
+                return new TextLayout(size, lines, lineHeight);
         }
         return null;
     }
 
-    private static List<TextLine>? PlaceLines(string[] words, SKPaint paint, int n, float blockTop, float lineHeight,
-        float capTop, float ascent, float fill, Func<float, float, (float L, float R)?> span)
+    /// <summary>
+    /// Lignes équilibrées : on cherche la largeur utile la plus faible qui permet encore de tout placer,
+    /// pour éviter une première ligne pleine et une dernière ligne d'un seul mot.
+    /// </summary>
+    private static List<TextLine>? PlaceBalanced(string[] words, SKPaint paint, int n, float blockTop, float lineHeight,
+        Box frame, Zone zone, TextHorizontal horizontal)
     {
-        var lines = new List<TextLine>();
+        for (var fill = 0.55f; fill <= 1.001f; fill += 0.05f)
+            if (PlaceLines(words, paint, n, blockTop, lineHeight, fill, frame, zone, horizontal) is { } lines)
+                return lines;
+        return null;
+    }
+
+    private static List<TextLine>? PlaceLines(string[] words, SKPaint paint, int n, float blockTop, float lineHeight,
+        float fill, Box frame, Zone zone, TextHorizontal horizontal)
+    {
+        var texts = new List<(string Text, float Width, float L, float R)>();
         var w = 0;
         for (var i = 0; i < n; i++)
         {
-            var y0 = blockTop + i * lineHeight + capTop;
+            var y0 = blockTop + i * lineHeight + paint.TextSize * 0.15f; // haut des capitales, sous l'ascendante
             var y1 = blockTop + (i + 1) * lineHeight;
-            if (span(y0, y1) is not { } s) return null;
+            if (zone.Span(y0, y1) is not { } s) return null;
             var available = (s.R - s.L) * fill;
             var current = "";
             while (w < words.Length)
@@ -287,14 +344,48 @@ public sealed class TextRenderer : IDisposable
                 current = candidate; w++;
             }
             if (current.Length == 0) return null;
-            var width = paint.MeasureText(current);
-            lines.Add(new TextLine(current, (s.L + s.R) / 2 - width / 2, blockTop + i * lineHeight + ascent * 0.92f, width));
+            texts.Add((current, paint.MeasureText(current), s.L, s.R));
         }
-        return w == words.Length ? lines : null;
+        if (w != words.Length) return null;
+
+        // Toutes les lignes partagent le même axe (milieu, bord gauche ou bord droit du cadre). S'il ne tient pas
+        // dans la bulle, l'axe est décalé du minimum ; à défaut d'axe commun, chaque ligne suit le bord de la bulle.
+        var before = BeforeAxis(horizontal);
+        var axis = Axis(frame, horizontal);
+        var min = texts.Max(t => t.L + t.Width * before);
+        var max = texts.Min(t => t.R - t.Width * (1 - before));
+        if (min <= max) axis = Math.Clamp(axis, min, max);
+        var offset = BaselineOffset(paint, lineHeight);
+        return texts.Select((t, i) => new TextLine(t.Text,
+            Math.Clamp(axis - t.Width * before, t.L, Math.Max(t.L, t.R - t.Width)),
+            blockTop + i * lineHeight + offset, t.Width)).ToList();
+    }
+
+    /// <summary>Abscisse sur laquelle les lignes sont alignées dans le cadre.</summary>
+    private static float Axis(Box frame, TextHorizontal horizontal) => frame.X + frame.Width * BeforeAxis(horizontal);
+
+    /// <summary>Part d'une ligne placée à gauche de l'axe : 0 = ligne calée à gauche, 1 = calée à droite.</summary>
+    private static float BeforeAxis(TextHorizontal horizontal) => horizontal switch
+    {
+        TextHorizontal.Left => 0f,
+        TextHorizontal.Right => 1f,
+        _ => 0.5f,
+    };
+
+    /// <summary>
+    /// Du haut de la ligne à sa ligne de base, pour que les capitales soient au milieu de la ligne quelle que soit
+    /// la police (les métriques d'ascendante varient beaucoup et décalaient le texte vers le haut ou le bas).
+    /// </summary>
+    private static float BaselineOffset(SKPaint paint, float lineHeight)
+    {
+        var bounds = new SKRect();
+        paint.MeasureText("H", ref bounds);
+        var capHeight = bounds.Height > 0 ? bounds.Height : paint.TextSize * 0.72f;
+        return (lineHeight + capHeight) / 2;
     }
 
     /// <summary>Dernier recours : taille minimale, mots coupés, le texte peut déborder un peu.</summary>
-    private TextLayout ForcedLayout(FontFace face, string[] words, Box bubble, float centerY)
+    private TextLayout ForcedLayout(FontFace face, string[] words, Box bubble, TextVertical vertical, TextHorizontal horizontal)
     {
         var size = _style.MinFontSize;
         using var paint = face.CreatePaint(size);
@@ -315,12 +406,19 @@ public sealed class TextRenderer : IDisposable
         }
         if (current.Length > 0) raw.Add(current);
         var lh = size * _style.LineSpacing;
-        var top = centerY - raw.Count * lh / 2;
-        var cx = bubble.X + bubble.Width / 2f;
+        var height = raw.Count * lh;
+        var top = vertical switch
+        {
+            TextVertical.Top => bubble.Y,
+            TextVertical.Bottom => bubble.Bottom - height,
+            _ => bubble.Y + bubble.Height / 2f - height / 2,
+        };
+        var axis = Axis(bubble, horizontal);
+        var offset = BaselineOffset(paint, lh);
         var lines = raw.Select((t, i) =>
         {
             var w = paint.MeasureText(t);
-            return new TextLine(t, cx - w / 2, top + i * lh - paint.FontMetrics.Ascent * 0.92f, w);
+            return new TextLine(t, axis - w * BeforeAxis(horizontal), top + i * lh + offset, w);
         }).ToList();
         return new TextLayout(size, lines, lh) { Overflows = true };
     }
