@@ -275,7 +275,7 @@ public static class FreeText
     private static double MeanLuma(Mat roi, Mat mask) =>
         Cv2.CountNonZero(mask) == 0 ? 255 : Luma(Cv2.Mean(roi, mask));
 
-    private static Scalar MedianColor(Mat roi, Mat mask, Rect area)
+    internal static Scalar MedianColor(Mat roi, Mat mask, Rect area)
     {
         area = area.Intersect(new Rect(0, 0, roi.Width, roi.Height));
         var b = new List<byte>(); var g = new List<byte>(); var r = new List<byte>();
@@ -328,6 +328,7 @@ public static class FreeText
     /// <param name="minLevel">Clarté minimale du fond (0-255).</param>
     internal static bool LooksLikeBubble(Mat image, BubbleShape shape, double minLevel = 215)
     {
+        if (shape.IsSpikyOval) return true; // reconnue à son bord hérissé : son fond, à demi transparent, n'est ni clair ni uni
         var interior = Cv2.CountNonZero(shape.Interior) / (double)(shape.Bounds.Width * shape.Bounds.Height);
         var level = Luma(shape.Background);
         if (level < minLevel || interior < 0.3) return false;

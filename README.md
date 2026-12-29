@@ -80,7 +80,7 @@ marchent aussi. En attendant, Comic Neue (licence libre OFL, livrée) est utilis
 2. **1 · Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR local. Deux bulles
    soudées l'une à l'autre reçoivent chacune leur cadre, donc leur propre traduction.
 3. **Corriger les cadres** si besoin :
-   - la sélection suit le **contour réel** de chaque bulle ; un texte libre garde un rectangle ;
+   - la sélection suit le **contour réel** de chaque bulle, y compris les bulles à demi transparentes au bord hérissé ; un texte libre garde un rectangle ;
    - clic pour sélectionner, glisser pour déplacer, poignées d'angle pour redimensionner ;
    - **texte penché** : poignée ronde au-dessus du cadre pour le faire pivoter (Maj : par pas de 15°), ou
      champ **Angle** de la fiche. Le texte est redressé pour la lecture, puis effacé et réécrit avec le même angle ;
@@ -130,6 +130,8 @@ pendant l'analyse (une requête payante par page).
 Sur les fonds unis, le texte est simplement repeint de la couleur du fond. Sur les dessins, dégradés et
 titres, **LaMa** (IA locale et gratuite, une à deux secondes par bulle) redessine le fond sous les lettres.
 L'ancien effacement OpenCV, instantané mais flou, reste disponible dans Options.
+Si le résultat ne convient pas pour une bulle, la liste **Effacement** de sa fiche force une méthode pour elle
+seule : fond uni, LaMa ou OpenCV (« Auto » par défaut).
 
 ![Original, OpenCV, LaMa](docs/effacement-lama.png)
 

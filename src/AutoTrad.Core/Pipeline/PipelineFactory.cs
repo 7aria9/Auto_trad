@@ -9,23 +9,27 @@ namespace AutoTrad.Core.Pipeline;
 /// <summary>Construit le pipeline à partir des réglages (autotrad.settings.json).</summary>
 public static class PipelineFactory
 {
-    public static TranslationPipeline Create(AppSettings s) => new(
-        CreateDetector(s),
-        CreateOcr(s),
-        CreateTranslatorOrPlaceholder(s),
-        CreateEraser(s),
-        CreateRenderer(s))
+    public static TranslationPipeline Create(AppSettings s)
     {
-        FreeTextFinder = s.FindFreeText && SecretStore.Get(SecretStore.AnthropicKey) is { } key
-            ? new ClaudeFreeTextFinder(key, s.ClaudeModel)
-            : null,
-    };
+        var eraser = CreateEraser(s);
+        return new TranslationPipeline(CreateDetector(s), CreateOcr(s), CreateTranslatorOrPlaceholder(s), eraser, CreateRenderer(s))
+        {
+            FreeTextFinder = s.FindFreeText && SecretStore.Get(SecretStore.AnthropicKey) is { } key
+                ? new ClaudeFreeTextFinder(key, s.ClaudeModel)
+                : null,
+            // Pour les bulles où LaMa est choisi à la main ; le modèle n'est chargé qu'au premier usage.
+            LamaEraser = eraser as LamaTextEraser ?? CreateLama(s),
+        };
+    }
 
     /// <summary>LaMa si choisi et si son modèle est là ; sinon l'inpainting OpenCV.</summary>
     public static ITextEraser CreateEraser(AppSettings s) =>
-        s.Eraser.Equals("lama", StringComparison.OrdinalIgnoreCase) && LamaTextEraser.ModelExists(s.ResolvedLamaModelPath)
+        (s.Eraser.Equals("lama", StringComparison.OrdinalIgnoreCase) ? CreateLama(s) : null) ?? (ITextEraser)new OpenCvTextEraser();
+
+    private static LamaTextEraser? CreateLama(AppSettings s) =>
+        LamaTextEraser.ModelExists(s.ResolvedLamaModelPath)
             ? new LamaTextEraser(Path.Combine(s.ResolvedLamaModelPath, LamaTextEraser.ModelFile))
-            : new OpenCvTextEraser();
+            : null;
 
     public static TextRenderer CreateRenderer(AppSettings s) =>
         new(WithResolvedFont(s), FontFolders(s));
