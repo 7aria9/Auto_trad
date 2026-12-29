@@ -652,6 +652,12 @@
                                 MinWidth="95" FontSize="12"
                                 ToolTip.Tip="Position horizontale du texte traduit dans le cadre. Le texte reste à l'intérieur de la bulle." />
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="Effacement" VerticalAlignment="Center" FontSize="12" Classes="muted" />
+                      <ComboBox ItemsSource="{x:Static vm:BubbleViewModel.EraserChoices}" SelectedIndex="{Binding EraserIndex}"
+                                MinWidth="110" FontSize="12"
+                                ToolTip.Tip="Façon d'effacer le texte d'origine. Auto : fond uni repeint, sinon la méthode des Options. Fond uni : une seule couleur, celle du fond autour des lettres. LaMa : le dessin sous les lettres est redessiné (OpenCV si le modèle LaMa est absent). OpenCV : fond étalé, instantané mais un peu flou." />
+                    </StackPanel>
                   </StackPanel>
                 </Border>
               </DataTemplate>

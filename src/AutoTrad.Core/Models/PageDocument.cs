@@ -60,6 +60,19 @@ public enum TextOutline
     None = 2,
 }
 
+/// <summary>Façon d'effacer le texte d'origine, choisie bulle par bulle.</summary>
+public enum EraseMethod
+{
+    /// <summary>Fond uni : repeint. Sinon, la méthode des Options (LaMa par défaut).</summary>
+    Auto = 0,
+    /// <summary>Lettres repeintes d'une seule couleur, celle du fond autour d'elles.</summary>
+    Flat = 1,
+    /// <summary>Fond redessiné par LaMa.</summary>
+    Lama = 2,
+    /// <summary>Fond étalé par OpenCV : instantané, un peu flou.</summary>
+    OpenCv = 3,
+}
+
 /// <summary>Famille de police utilisée pour écrire la traduction, choisie bulle par bulle.</summary>
 public enum TextFont
 {
@@ -135,6 +148,9 @@ public sealed class Bubble
 
     /// <summary>Contour autour de la traduction : Auto, blanc ou aucun.</summary>
     public TextOutline Outline { get; set; } = TextOutline.Auto;
+
+    /// <summary>Effacement du texte d'origine : Auto, fond uni, LaMa ou OpenCV.</summary>
+    public EraseMethod Eraser { get; set; } = EraseMethod.Auto;
 
     /// <summary>Police de la traduction : Auto, police des bulles ou police des titres.</summary>
     public TextFont Font { get; set; } = TextFont.Auto;

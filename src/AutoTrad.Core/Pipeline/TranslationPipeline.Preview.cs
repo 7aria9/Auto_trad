@@ -153,7 +153,7 @@ public sealed partial class TranslationPipeline
                 {
                     var (patch, shape) = ShapeOf(item);
                     using var before = new Mat(state.Erased, area).Clone();
-                    Erase(state.Erased, patch, shape);
+                    Erase(state.Erased, patch, shape, item.Bubble.Eraser);
                     _eraseCache.Store(item.EraseKey, state.Erased, area, before);
                 }
                 item.Erased = true;

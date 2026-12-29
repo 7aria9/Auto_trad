@@ -52,7 +52,12 @@ public sealed class LamaTextEraser : ITextEraser, IDisposable
             _flat.Erase(image, shape);
             return;
         }
+        Rebuild(image, shape);
+    }
 
+    public void Rebuild(Mat image, BubbleShape shape)
+    {
+        if (shape.LetterCount == 0) return;
         var b = shape.Bounds;
         using var mask = OpenCvTextEraser.BuildMask(shape, Dilation);
         if (Cv2.CountNonZero(mask) == 0) return;

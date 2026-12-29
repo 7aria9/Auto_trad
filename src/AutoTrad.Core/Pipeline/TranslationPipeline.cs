@@ -28,6 +28,11 @@ public sealed partial class TranslationPipeline(
     /// <summary>Recherche optionnelle des textes hors bulles (titres, narration) pendant l'analyse.</summary>
     public IFreeTextFinder? FreeTextFinder { get; set; }
 
+    /// <summary>LaMa, pour les bulles où il est choisi à la main ; null si son modèle est absent (OpenCV le remplace).</summary>
+    public ITextEraser? LamaEraser { get; init; }
+    private readonly ITextEraser _openCvEraser = new OpenCvTextEraser();
+    private readonly ITextEraser _flatEraser = new FlatTextEraser();
+
     /// <summary>Étape 1 : détecte les bulles et lit leur texte.</summary>
     public PageDocument Analyze(string imagePath)
     {
@@ -291,7 +296,7 @@ public sealed partial class TranslationPipeline(
                 var area = EraseArea(patches[i], shapes[i], image);
                 if (area.Width <= 0 || area.Height <= 0) continue;
                 using var before = new Mat(image, area).Clone();
-                Erase(image, patches[i], shapes[i]);
+                Erase(image, patches[i], shapes[i], b.Eraser);
                 _eraseCache.Store(key, image, area, before);
             }
             cancellationToken.ThrowIfCancellationRequested();
@@ -333,7 +338,7 @@ public sealed partial class TranslationPipeline(
 
     /// <summary>
     /// Clé de l'effacement d'une bulle : il ne dépend que de l'image, du cadre et des cadres voisins qui le touchent
-    /// (bulles qui se chevauchent), pas de la traduction.
+    /// (bulles qui se chevauchent) et de la méthode choisie, pas de la traduction.
     /// </summary>
     private static string EraseKey(PageDocument page, long stamp, Bubble b)
     {
@@ -343,7 +348,7 @@ public sealed partial class TranslationPipeline(
             .Select(o => RotatedPatch.BoundingBox(o.Bounds, o.Angle))
             .Where(o => o.X < own.Right && own.X < o.Right && o.Y < own.Bottom && own.Y < o.Bottom)
             .Select(o => o.ToString()));
-        return FormattableString.Invariant($"{page.ImagePath}|{stamp}|{b.Bounds}|{b.Angle:R}|{b.Kind}|{b.TextChannel}|{neighbours}");
+        return FormattableString.Invariant($"{page.ImagePath}|{stamp}|{b.Bounds}|{b.Angle:R}|{b.Kind}|{b.TextChannel}|{b.Eraser}|{neighbours}");
     }
 
     /// <summary>Zone de l'image que l'effacement d'une bulle peut toucher.</summary>
@@ -354,14 +359,17 @@ public sealed partial class TranslationPipeline(
     }
 
     /// <summary>Efface le texte d'origine d'une bulle dans <paramref name="image"/>.</summary>
-    private void Erase(Mat image, RotatedPatch? patch, BubbleShape shape)
+    private void Erase(Mat image, RotatedPatch? patch, BubbleShape shape, EraseMethod method)
     {
-        if (patch is not null)
+        var target = patch?.Image ?? image;
+        switch (method)
         {
-            eraser.Erase(patch.Image, shape);
-            patch.PasteChanges(image);
+            case EraseMethod.Flat: _flatEraser.Erase(target, shape); break;
+            case EraseMethod.Lama: (LamaEraser ?? _openCvEraser).Rebuild(target, shape); break;
+            case EraseMethod.OpenCv: _openCvEraser.Rebuild(target, shape); break;
+            default: eraser.Erase(target, shape); break;
         }
-        else eraser.Erase(image, shape);
+        patch?.PasteChanges(image);
     }
 
     /// <summary>Écrit la traduction d'une bulle ; cadre pivoté : écrite dans le repère du cadre, puis tournée du même angle.</summary>
@@ -445,6 +453,7 @@ public sealed partial class TranslationPipeline(
     {
         foreach (var part in new object[] { detector, ocr, Translator, eraser, renderer })
             (part as IDisposable)?.Dispose();
+        if (LamaEraser != eraser) (LamaEraser as IDisposable)?.Dispose();
         _eraseCache.Dispose();
         DisposePreviews();
     }

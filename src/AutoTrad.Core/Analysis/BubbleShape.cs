@@ -29,6 +29,8 @@ public sealed class BubbleShape : IDisposable
     /// <summary>Zone à effacer (relative au cadre) ; null = les lettres seules, dans l'intérieur de la bulle.</summary>
     public Mat? EraseMask { get; private init; }
     public bool IsFreeText => Effect is not null;
+    /// <summary>Bulle à demi transparente au bord hérissé, trouvée par <see cref="SpikyOval"/> : le dessin se voit au travers.</summary>
+    public bool IsSpikyOval { get; private init; }
 
     private readonly int _safeMargin;
     private readonly int[] _left;
@@ -203,6 +205,7 @@ public sealed class BubbleShape : IDisposable
         // l'intérieur perdrait la ligne qui le touche.
         if (RectangleFinder.InteriorOf(image, frame) is { } rectangle)
             return AnalyzeIn(image, rectangle.Area, null, safeMargin, out _, rectangle.Interior);
+        if (AnalyzeSpiky(image, frame, safeMargin) is { } spiky) return spiky;
 
         var shape = AnalyzeIn(image, frame, null, safeMargin, out var leaked);
         if (!leaked || frame.Width < 4 || frame.Height < 4) return shape;
@@ -216,6 +219,67 @@ public sealed class BubbleShape : IDisposable
     }
 
     /// <summary>
+    /// Bulle à demi transparente au bord hérissé que désigne <paramref name="frame"/>, ou null. L'intérieur est l'ovale
+    /// entier ; les lettres y sont séparées du dessin, qui n'est jamais aussi sombre à travers le voile clair.
+    /// </summary>
+    private static BubbleShape? AnalyzeSpiky(Mat image, Box frame, int safeMargin)
+    {
+        if (SpikyOval.Find(image, frame) is not { } oval) return null;
+        var b = oval.Bounds.Inflate(2, 2).Clamp(image.Width, image.Height);
+        using var roi = new Mat(image, new Rect(b.X, b.Y, b.Width, b.Height));
+        using var gray = roi.Channels() == 1 ? roi.Clone() : roi.CvtColor(ColorConversionCodes.BGR2GRAY);
+        var interior = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
+        interior.Ellipse(new RotatedRect(new Point2f((float)(oval.Cx - b.X), (float)(oval.Cy - b.Y)),
+            new Size2f((float)(2 * oval.A), (float)(2 * oval.B)), 0), Scalar.All(255), -1);
+
+        // Seuil des lettres : à mi-chemin entre leur noir et la clarté du fond, sans prendre le dessin vu au travers.
+        using var core = interior.Erode(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)),
+            borderType: BorderTypes.Constant, borderValue: Scalar.All(0));
+        core.GetArray(out byte[] inside);
+        gray.GetArray(out byte[] levels);
+        var values = levels.Where((_, i) => inside[i] != 0).Order().ToArray();
+        if (values.Length < 100) { interior.Dispose(); return null; }
+        double ink = values[values.Length / 50], paper = values[values.Length / 2];
+        var text = FindText(gray, interior, ink + 0.5 * (paper - ink) + 70, null, false, out var letterHeight, out var letterCount);
+        if (paper - ink < 60 || letterCount < 2)
+        {
+            interior.Dispose(); text.Dispose();
+            return null;
+        }
+
+        // Les lettres portent souvent un liseré clair : il s'efface avec elles, sinon leur silhouette resterait.
+        var halo = HaloWidth(gray, text, letterHeight) + 3;
+        var erase = text.Dilate(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * halo + 1, 2 * halo + 1)));
+        using var background = new Mat();
+        Cv2.Subtract(interior, erase, background);
+        var mean = Cv2.CountNonZero(background) > 0 ? Cv2.Mean(roi, background) : Scalar.All(255);
+        if (safeMargin < 0) safeMargin = Math.Max(5, (int)(Math.Min(b.Width, b.Height) * 0.08));
+        // Jamais « uni » : une couleur unique ferait des taches sur le dessin vu au travers.
+        var shape = new BubbleShape(b, interior, text, mean, false, letterHeight, letterCount, safeMargin) { EraseMask = erase, IsSpikyOval = true };
+        if (shape.InteriorShare(frame) >= 0.3) return shape;
+        shape.Dispose();
+        return null;
+    }
+
+    /// <summary>Largeur (px) du liseré clair autour des lettres, 0 s'il n'y en a pas.</summary>
+    private static int HaloWidth(Mat gray, Mat text, double letterHeight)
+    {
+        var max = Math.Clamp((int)Math.Round(letterHeight * 0.4), 3, 14);
+        double Level(int from, int to)
+        {
+            using var a = text.Dilate(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * from + 1, 2 * from + 1)));
+            using var b = text.Dilate(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * to + 1, 2 * to + 1)));
+            Cv2.Subtract(b, a, b);
+            return Cv2.CountNonZero(b) == 0 ? 0 : Cv2.Mean(gray, b).Val0;
+        }
+        var far = Level(max, max + 4);
+        var width = 0;
+        for (var r = 1; r <= max; r++)
+            if (Level(r - 1, r) > far + 6) width = r;
+        return width;
+    }
+
+    /// <summary>
     /// Bulle entière que désigne <paramref name="frame"/>, même tracé grossièrement (autour du texte seul, ou sur une
     /// partie de la bulle) : le cadre est agrandi peu à peu jusqu'à ce que l'intérieur soit fermé de tous côtés.
     /// Toutes les lettres de la bulle sont gardées. Null si le cadre ne désigne pas une zone fermée contenant du texte.
@@ -224,6 +288,7 @@ public sealed class BubbleShape : IDisposable
     {
         frame = frame.Clamp(image.Width, image.Height);
         if (frame.Width < 8 || frame.Height < 8) return null;
+        if (AnalyzeSpiky(image, frame, -1) is { } spiky) return spiky;
         Box? previous = null;
         foreach (var growth in new[] { 0, 0.15, 0.35, 0.7, 1.2, 1.8, 2.6 })
         {

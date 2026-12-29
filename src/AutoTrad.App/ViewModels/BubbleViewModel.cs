@@ -182,6 +182,21 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         }
     }
 
+    /// <summary>Effacement du texte d'origine, dans l'ordre de <see cref="EraseMethod"/>.</summary>
+    public static string[] EraserChoices { get; } = ["Auto", "Fond uni", "LaMa", "OpenCV"];
+
+    public int EraserIndex
+    {
+        get => (int)Model.Eraser;
+        set
+        {
+            if (value < 0 || (int)Model.Eraser == value) return;
+            Model.Eraser = (EraseMethod)value;
+            OnPropertyChanged();
+            StyleChanged?.Invoke();
+        }
+    }
+
     private static readonly FontChoice[] UsualFonts =
     [
         new("Par défaut", TextFont.Auto, null),

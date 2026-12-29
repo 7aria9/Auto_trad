@@ -12,7 +12,11 @@ public sealed class OpenCvTextEraser : ITextEraser
     /// <summary>Élargissement du masque des lettres, pour couvrir l'anticrénelage.</summary>
     public int Dilation { get; init; } = 3;
 
-    public void Erase(Mat image, BubbleShape shape)
+    public void Erase(Mat image, BubbleShape shape) => Erase(image, shape, shape.UniformBackground);
+
+    public void Rebuild(Mat image, BubbleShape shape) => Erase(image, shape, false);
+
+    private void Erase(Mat image, BubbleShape shape, bool flat)
     {
         if (shape.LetterCount == 0) return;
         var b = shape.Bounds;
@@ -25,7 +29,7 @@ public sealed class OpenCvTextEraser : ITextEraser
         {
             EraseLarge(roi, mask);
         }
-        else if (shape.UniformBackground)
+        else if (flat)
         {
             roi.SetTo(shape.Background, mask);
         }
