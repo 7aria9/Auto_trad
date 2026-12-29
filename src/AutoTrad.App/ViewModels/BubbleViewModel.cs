@@ -33,7 +33,34 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
             Model.Bounds = value;
             OnPropertyChanged(nameof(X)); OnPropertyChanged(nameof(Y));
             OnPropertyChanged(nameof(Width)); OnPropertyChanged(nameof(Height));
+            ContourChanged();
         }
+    }
+
+    /// <summary>
+    /// Contour réel de la bulle, dans le repère du cadre ; null = rectangle (texte libre, cadre en cours de modification,
+    /// bulle non reconnue).
+    /// </summary>
+    public Geometry? ContourGeometry
+    {
+        get
+        {
+            if (Model.Contour is not { Points: { } points } contour || !contour.Matches(Model)) return null;
+            var geometry = new StreamGeometry();
+            using var path = geometry.Open();
+            path.BeginFigure(new Avalonia.Point(points[0].X, points[0].Y), isFilled: true);
+            foreach (var (x, y) in points.Skip(1)) path.LineTo(new Avalonia.Point(x, y));
+            path.EndFigure(isClosed: true);
+            return geometry;
+        }
+    }
+
+    public bool HasContour => Model.Contour is { Points: not null } contour && contour.Matches(Model);
+
+    public void ContourChanged()
+    {
+        OnPropertyChanged(nameof(ContourGeometry));
+        OnPropertyChanged(nameof(HasContour));
     }
 
     /// <summary>Rotation du cadre (degrés, sens horaire) pour un texte penché.</summary>
@@ -49,6 +76,7 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
             OnPropertyChanged();
             OnPropertyChanged(nameof(AngleValue));
             OnPropertyChanged(nameof(Rotation));
+            ContourChanged();
         }
     }
 
@@ -133,6 +161,7 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
             Model.TextChannel = null;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsFreeText));
+            ContourChanged();
             Edited = true; // à relire avec la bonne méthode
             StyleChanged?.Invoke();
         }

@@ -27,12 +27,9 @@ public static class DoubleBubble
     public static IReadOnlyList<Box> Split(Mat image, Box box)
     {
         using var shape = BubbleShape.Analyze(image, box);
-        if (shape.LetterCount < 2 * MinLetters || shape.LetterHeight <= 0) return [box];
-
-        var lobes = new List<Mat>();
+        var lobes = Lobes(shape);
         try
         {
-            Split(shape.Interior.Clone(), shape.TextMask, shape.LetterHeight, lobes, depth: 0);
             var boxes = lobes
                 .Select(l => Cv2.BoundingRect(l))
                 .Select(r => new Box(shape.Bounds.X + r.X, shape.Bounds.Y + r.Y, r.Width, r.Height).Clamp(image.Width, image.Height))
@@ -43,6 +40,15 @@ public static class DoubleBubble
             return boxes.Count < 2 ? [box] : boxes;
         }
         finally { foreach (var lobe in lobes) lobe.Dispose(); }
+    }
+
+    /// <summary>Masques (relatifs à la forme) des bulles soudées dans une forme ; un seul, l'intérieur, pour une bulle simple.</summary>
+    internal static List<Mat> Lobes(BubbleShape shape)
+    {
+        var lobes = new List<Mat>();
+        if (shape.LetterCount < 2 * MinLetters || shape.LetterHeight <= 0) lobes.Add(shape.Interior.Clone());
+        else Split(shape.Interior.Clone(), shape.TextMask, shape.LetterHeight, lobes, depth: 0);
+        return lobes;
     }
 
     /// <summary>Coupe <paramref name="mask"/> (dont on prend possession) tant qu'on y trouve un étranglement.</summary>

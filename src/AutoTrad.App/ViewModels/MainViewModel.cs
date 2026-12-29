@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             SelectedPage?.RefreshStatus();
             if (ShowPreview) _ = RefreshImageAsync();
+            _ = RefreshContoursAsync(); // type ou angle changé dans la fiche
         };
     }
 
@@ -64,7 +65,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool IsIdle => !IsBusy;
 
-    partial void OnSelectedPageChanged(PageViewModel? value) => _ = RefreshImageAsync();
+    partial void OnSelectedPageChanged(PageViewModel? value)
+    {
+        _ = RefreshImageAsync();
+        _ = RefreshContoursAsync();
+    }
     partial void OnShowPreviewChanged(bool value) => _ = RefreshImageAsync();
     partial void OnTranslatorChanged(string value)
     {
@@ -371,7 +376,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         page.Replace(doc);
         page.Analyzed = true;
         page.RefreshStatus();
-        if (page == SelectedPage) await RefreshImageAsync();
+        if (page != SelectedPage) return;
+        await RefreshImageAsync();
+        await RefreshContoursAsync();
     }
 
     /// <summary>Étape 2, payante : traduit les bulles qui n'ont pas encore de traduction.</summary>
@@ -451,7 +458,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnDrawModeChanged(bool value)
     {
-        if (value) StatusText = "Dessinez un cadre sur l'image autour de la bulle oubliée.";
+        if (value) StatusText = "Tracez un rectangle autour de la bulle oubliée, même grossier : il s'ajuste à son bord. Un texte sur le dessin garde le rectangle.";
     }
 
     private IEnumerable<BubbleViewModel> SelectedBubbles =>
@@ -485,18 +492,69 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bubble.Edited = true;
         SelectedPage?.RefreshStatus();
         StatusText = "Cadre modifié : cliquez sur « Relire le texte » pour relire la bulle.";
+        _ = RefreshContoursAsync();
     }
 
-    public void AddBubble(Box box)
+    /// <summary>
+    /// Rectangle tracé à la main : ajusté au bord de la bulle qu'il désigne (deux cadres pour une double bulle encadrée
+    /// en entier), ou gardé tel quel s'il n'y a pas de bulle (texte libre).
+    /// </summary>
+    public async Task AddBubbleAsync(Box box)
     {
-        if (SelectedPage is null || box.Width < 12 || box.Height < 12) return;
-        var bubble = new Bubble { Bounds = box, Confidence = 1, Edited = true, Kind = BubbleKind.Auto };
-        SelectedPage.Model.Bubbles.Add(bubble);
-        SelectedPage.Model.Renumber();
-        SelectedPage.Reload();
-        SelectBubble(SelectedPage.Bubbles.First(b => b.Model == bubble), additive: false);
+        if (SelectedPage is not { } page || box.Width < 12 || box.Height < 12) return;
         DrawMode = false;
-        StatusText = $"Bulle {bubble.Index} ajoutée. Cliquez sur « Relire le texte » pour lire son contenu.";
+        StatusText = "Recherche du bord de la bulle…";
+        IReadOnlyList<Box> found = [];
+        try { found = await Task.Run(() => _tracer.Snap(page.Model.ImagePath, box)); }
+        catch (Exception ex) { StatusText = "Bord de la bulle introuvable : " + ex.GetBaseException().Message; }
+        if (!Pages.Contains(page)) return; // page fermée entre-temps
+
+        // Déjà encadrée : pas de doublon.
+        var framed = found.Select(f => page.Bubbles.FirstOrDefault(b => !RotatedPatch.IsRotated(b.Angle) && b.Bounds.IoU(f) > 0.8)).ToList();
+        var boxes = found.Where((_, i) => framed[i] is null).ToList();
+        if (found.Count > 0 && boxes.Count == 0)
+        {
+            if (page == SelectedPage) SelectBubble(framed[0], additive: false);
+            StatusText = $"Bulle {framed[0]!.Index} : elle a déjà un cadre, il est sélectionné.";
+            return;
+        }
+        // Bulle reconnue : lue comme telle. Sinon le type (bulle ou texte libre) est décidé à la relecture.
+        var added = (found.Count > 0
+            ? boxes.Select(b => new Bubble { Bounds = b, Confidence = 1, Edited = true, Kind = BubbleKind.Bubble })
+            : [new Bubble { Bounds = box, Confidence = 1, Edited = true, Kind = BubbleKind.Auto }]).ToList();
+        page.Model.Bubbles.AddRange(added);
+        page.Model.Renumber();
+        page.Reload();
+        if (page == SelectedPage)
+            foreach (var model in added) SelectBubble(page.Bubbles.First(b => b.Model == model), additive: model != added[0]);
+        StatusText = added.Count > 1
+            ? $"{added.Count} bulles reconnues dans le tracé, un cadre chacune. Cliquez sur « Relire le texte » pour lire leur contenu."
+            : found.Count > 0
+                ? $"Bulle {added[0].Index} ajoutée et ajustée à son bord. Cliquez sur « Relire le texte » pour lire son contenu."
+                : $"Cadre {added[0].Index} ajouté tel que tracé (pas de bulle reconnue). Cliquez sur « Relire le texte » pour lire son contenu.";
+        await RefreshContoursAsync();
+    }
+
+    private readonly BubbleTracer _tracer = new();
+
+    /// <summary>Calcule en arrière-plan le contour des bulles de la page affichée dont le cadre est nouveau ou a changé.</summary>
+    private async Task RefreshContoursAsync()
+    {
+        if (SelectedPage is not { } page) return;
+        var todo = page.Model.Bubbles.Where(b => b.Contour?.Matches(b) != true).ToList();
+        if (todo.Count == 0) return;
+        try
+        {
+            var frames = todo.Select(b => (b.Bounds, b.Angle, b.Kind)).ToList();
+            var contours = await Task.Run(() => _tracer.Trace(page.Model.ImagePath, frames));
+            for (var i = 0; i < todo.Count; i++)
+            {
+                if (!contours[i].Matches(todo[i])) continue; // cadre retouché pendant le calcul : refait à la fin de la retouche
+                todo[i].Contour = contours[i];
+                page.Bubbles.FirstOrDefault(b => b.Model == todo[i])?.ContourChanged();
+            }
+        }
+        catch (Exception ex) { StatusText = "Contour des bulles indisponible : " + ex.GetBaseException().Message; }
     }
 
     [RelayCommand]
@@ -532,6 +590,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SelectedPage.Reload();
         SelectBubble(SelectedPage.Bubbles.First(b => b.Model == merged), additive: false);
         StatusText = $"{selected.Count} bulles fusionnées. Cliquez sur « Relire le texte ».";
+        _ = RefreshContoursAsync();
     }
 
     /// <summary>Relit toutes les bulles modifiées (toutes pages), ou à défaut les bulles sélectionnées.</summary>
@@ -573,6 +632,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             page.Reload();
             page.RefreshStatus();
         }
+        _ = RefreshContoursAsync(); // le type a pu être décidé à la relecture
         StatusText = $"{total} bulle(s) relue(s)."
                      + (removed > 0 ? $" {removed} cadre(s) trop petit(s) retiré(s)." : "")
                      + (empty > 0 ? $" {empty} sans texte lisible : vérifiez le cadre ou saisissez le texte." : "");
@@ -739,5 +799,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         finally { IsBusy = false; }
     }
 
-    public void Dispose() => _pipeline?.Dispose();
+    public void Dispose()
+    {
+        _pipeline?.Dispose();
+        _tracer.Dispose();
+    }
 }

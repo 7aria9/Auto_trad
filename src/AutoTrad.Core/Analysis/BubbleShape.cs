@@ -216,6 +216,55 @@ public sealed class BubbleShape : IDisposable
     }
 
     /// <summary>
+    /// Bulle entière que désigne <paramref name="frame"/>, même tracé grossièrement (autour du texte seul, ou sur une
+    /// partie de la bulle) : le cadre est agrandi peu à peu jusqu'à ce que l'intérieur soit fermé de tous côtés.
+    /// Toutes les lettres de la bulle sont gardées. Null si le cadre ne désigne pas une zone fermée contenant du texte.
+    /// </summary>
+    internal static BubbleShape? AnalyzeClosed(Mat image, Box frame)
+    {
+        frame = frame.Clamp(image.Width, image.Height);
+        if (frame.Width < 8 || frame.Height < 8) return null;
+        Box? previous = null;
+        foreach (var growth in new[] { 0, 0.15, 0.35, 0.7, 1.2, 1.8, 2.6 })
+        {
+            var margin = growth == 0 ? 0 : 8;
+            var b = frame.Inflate(margin + (int)(frame.Width * growth), margin + (int)(frame.Height * growth)).Clamp(image.Width, image.Height);
+            if (b == previous) break; // toute l'image est déjà couverte
+            previous = b;
+            var leaked = false;
+            var shape = RectangleFinder.InteriorOf(image, b) is { } rectangle
+                ? AnalyzeIn(image, rectangle.Area, null, -1, out _, rectangle.Interior)
+                : AnalyzeIn(image, b, null, -1, out leaked);
+            var area = shape.Bounds;
+            var edges = new PageEdges(area.X <= 0, area.Y <= 0, area.Right >= image.Width, area.Bottom >= image.Height);
+            if (!leaked && shape.LetterCount >= 2 && TouchesBorder(shape.Interior, edges) <= 0.01
+                && shape.InteriorShare(frame) >= 0.12)
+            {
+                // Zone trouvée dans un cadre bien plus grand qu'elle : analyse refaite au plus près, plus précise.
+                var r = Cv2.BoundingRect(shape.Interior);
+                var tight = new Box(area.X + r.X, area.Y + r.Y, r.Width, r.Height).Inflate(4, 4).Clamp(image.Width, image.Height);
+                if (tight.Area > 0.8 * area.Area) return shape;
+                var close = AnalyzeIn(image, tight, null, -1, out var lost);
+                var (kept, spare) = !lost && close.LetterCount >= shape.LetterCount ? (close, shape) : (shape, close);
+                spare.Dispose();
+                return kept;
+            }
+            shape.Dispose();
+        }
+        return null;
+    }
+
+    /// <summary>Part (0-1) de <paramref name="frame"/> couverte par l'intérieur de la bulle.</summary>
+    private double InteriorShare(Box frame)
+    {
+        var x = Math.Max(frame.X, Bounds.X); var y = Math.Max(frame.Y, Bounds.Y);
+        var w = Math.Min(frame.Right, Bounds.Right) - x; var h = Math.Min(frame.Bottom, Bounds.Bottom) - y;
+        if (w <= 0 || h <= 0) return 0;
+        using var common = new Mat(Interior, new Rect(x - Bounds.X, y - Bounds.Y, w, h));
+        return Cv2.CountNonZero(common) / (double)frame.Area;
+    }
+
+    /// <summary>
     /// Bulles qui se chevauchent : le rectangle d'une bulle contient souvent un coin de sa voisine, avec la fin
     /// (ou le début) de son texte ; quand les deux intérieurs se rejoignent, ces lettres entrent dans le masque.
     /// Retire du masque les lignes de texte qui appartiennent nettement plus à un cadre voisin qu'au cadre

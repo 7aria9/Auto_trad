@@ -87,6 +87,15 @@ public enum TextHorizontal
     Right = 2,
 }
 
+/// <summary>
+/// Contour d'une bulle pour un cadre donné. Il n'est valable que pour ce cadre : après une retouche, il est à recalculer.
+/// </summary>
+/// <param name="Points">Points relatifs au coin haut gauche du cadre avant rotation ; null = pas de bulle fermée, le cadre reste un rectangle.</param>
+public sealed record BubbleContour(Box Bounds, double Angle, BubbleKind Kind, IReadOnlyList<(double X, double Y)>? Points)
+{
+    public bool Matches(Bubble b) => Bounds == b.Bounds && Angle == b.Angle && Kind == b.Kind;
+}
+
 /// <summary>Une bulle de dialogue détectée, avec son texte d'origine et sa traduction.</summary>
 public sealed class Bubble
 {
@@ -98,6 +107,8 @@ public sealed class Bubble
     /// </summary>
     public double Angle { get; set; }
     public float Confidence { get; set; }
+    /// <summary>Contour réel de la bulle, pour l'affichage ; recalculé à partir de l'image, donc jamais enregistré.</summary>
+    [JsonIgnore] public BubbleContour? Contour { get; set; }
     public string SourceText { get; set; } = "";
     public string TranslatedText { get; set; } = "";
     /// <summary>Validée par l'utilisateur : seules les bulles validées sont réinsérées.</summary>
