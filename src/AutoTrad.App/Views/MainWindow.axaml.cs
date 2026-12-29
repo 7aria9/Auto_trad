@@ -177,6 +177,8 @@ public partial class MainWindow : Window
         if (Vm is not { } vm || FocusManager?.GetFocusedElement() is TextBox) return;
         switch (e.Key)
         {
+            case Key.Back when FocusManager?.GetFocusedElement() is ComboBox or ComboBoxItem:
+                break; // recherche d'une police au clavier : ne pas supprimer la bulle
             case Key.Delete or Key.Back:
                 vm.DeleteBubblesCommand.Execute(null);
                 e.Handled = true;

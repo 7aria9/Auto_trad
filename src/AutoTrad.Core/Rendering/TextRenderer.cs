@@ -49,12 +49,15 @@ public sealed class TextRenderer : IDisposable
     private readonly TextStyle _style;
     private readonly FontLibrary _fonts;
     private readonly FontLibrary _titleFonts;
+    private readonly List<string>? _fontFolders;
+    /// <summary>Polices choisies bulle par bulle, chargées à la première utilisation.</summary>
+    private readonly Dictionary<string, FontLibrary> _chosenFonts = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="fontFolders">Dossiers où chercher les fichiers de police (en plus des polices installées).</param>
     public TextRenderer(TextStyle? style = null, IEnumerable<string>? fontFolders = null)
     {
         _style = style ?? new TextStyle();
-        var folders = fontFolders?.ToList();
+        var folders = _fontFolders = fontFolders?.ToList();
         _fonts = new FontLibrary(_style, folders);
         _titleFonts = new FontLibrary(TitleStyle(_style), folders);
     }
@@ -80,24 +83,46 @@ public sealed class TextRenderer : IDisposable
         return font == TextFont.Title ? _titleFonts : _fonts;
     }
 
+    /// <summary>
+    /// Polices de la famille choisie pour une bulle. Introuvable (projet ouvert sur un autre ordinateur, police
+    /// supprimée) : les polices habituelles de la bulle, celles de <see cref="FontsFor(bool, TextFont)"/>.
+    /// </summary>
+    public FontLibrary FontsFor(bool freeText, TextFont font, string? family)
+    {
+        var usual = FontsFor(freeText, font);
+        if (string.IsNullOrWhiteSpace(family)) return usual;
+        if (family.Equals(_fonts.FileFamily, StringComparison.OrdinalIgnoreCase)) return _fonts;
+        lock (_chosenFonts)
+        {
+            if (!_chosenFonts.TryGetValue(family, out var chosen))
+                _chosenFonts[family] = chosen = new FontLibrary(
+                    new TextStyle { FontFamily = family, FallbackFamilies = [] }, _fontFolders, exactFamily: true);
+            return chosen.HasPrimaryFamily ? chosen : usual;
+        }
+    }
+
     /// <param name="font">Police : Auto (bulles pour une bulle, réglage des Options pour un texte libre), bulles ou titres.</param>
     /// <param name="outline">Contour : Auto (Options pour une bulle, original pour un texte libre), blanc ou aucun.</param>
     /// <param name="vertical">Position verticale du texte dans le cadre.</param>
     /// <param name="horizontal">Position horizontale du texte dans le cadre.</param>
-    public void Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
+    /// <param name="family">Famille choisie pour la bulle ; passe avant <paramref name="font"/>.</param>
+    /// <param name="fontSize">Taille imposée (pixels) ; null = la plus grande qui tient.</param>
+    /// <returns>Taille de police utilisée (0 si rien n'est écrit).</returns>
+    public float Draw(SKCanvas canvas, Box bubble, string text, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
         string? sourceText = null, TextOutline outline = TextOutline.Auto, TextFont font = TextFont.Auto,
-        TextVertical vertical = TextVertical.Middle, TextHorizontal horizontal = TextHorizontal.Center)
+        TextVertical vertical = TextVertical.Middle, TextHorizontal horizontal = TextHorizontal.Center,
+        string? family = null, double? fontSize = null)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        if (string.IsNullOrWhiteSpace(text)) return 0;
         if (shape?.Effect is { } effect)
         {
-            var freeLayout = Layout(text, bubble, shape, variant, sourceText, font, vertical, horizontal);
+            var freeLayout = Layout(text, bubble, shape, variant, sourceText, font, vertical, horizontal, family, fontSize);
             var ratio = shape.LetterHeight > 0 ? (float)(freeLayout.FontSize * 0.72 / shape.LetterHeight) : 1f;
-            DrawWithEffect(canvas, freeLayout, FontsFor(true, font).Get(variant), effect, Math.Clamp(ratio, 0.4f, 1.5f), outline);
-            return;
+            DrawWithEffect(canvas, freeLayout, FontsFor(true, font, family).Get(variant), effect, Math.Clamp(ratio, 0.4f, fontSize is null ? 1.5f : 4f), outline);
+            return freeLayout.FontSize;
         }
-        var face = FontsFor(shape?.IsFreeText == true, font).Get(variant);
-        var layout = Layout(text, bubble, shape, variant, sourceText, font, vertical, horizontal);
+        var face = FontsFor(shape?.IsFreeText == true, font, family).Get(variant);
+        var layout = Layout(text, bubble, shape, variant, sourceText, font, vertical, horizontal, family, fontSize);
         var strokeWidth = BubbleStrokeWidth(outline, layout.FontSize);
 
         using var fill = face.CreatePaint(layout.FontSize);
@@ -113,6 +138,7 @@ public sealed class TextRenderer : IDisposable
             if (strokeWidth > 0) canvas.DrawText(line.Text, line.X, line.Baseline, stroke);
             canvas.DrawText(line.Text, line.X, line.Baseline, fill);
         }
+        return layout.FontSize;
     }
 
     /// <summary>
@@ -132,10 +158,11 @@ public sealed class TextRenderer : IDisposable
     /// <summary>Calcule la mise en page : taille de police et position de chaque ligne.</summary>
     public TextLayout Layout(string text, Box bubble, BubbleShape? shape = null, FontVariant variant = FontVariant.Regular,
         string? sourceText = null, TextFont font = TextFont.Auto,
-        TextVertical vertical = TextVertical.Middle, TextHorizontal horizontal = TextHorizontal.Center)
+        TextVertical vertical = TextVertical.Middle, TextHorizontal horizontal = TextHorizontal.Center,
+        string? family = null, double? fontSize = null)
     {
         var free = shape?.IsFreeText == true;
-        var face = FontsFor(free, font).Get(variant);
+        var face = FontsFor(free, font, family).Get(variant);
         // Bulles : majuscules (style BD). Texte libre : même casse que l'original (« Heaven's Path » reste en casse titre).
         var upper = free
             ? sourceText is { Length: > 0 } src && src.Any(char.IsLetter) && !src.Any(char.IsLower)
@@ -158,16 +185,19 @@ public sealed class TextRenderer : IDisposable
         var maxSize = free ? Math.Max(_style.MaxFontSize, bubble.Height) : _style.MaxFontSize;
         if (shape is { LetterHeight: > 0 })
             maxSize = Math.Min(maxSize, (float)(shape.LetterHeight / 0.72 * _style.MaxScaleVsOriginal)); // hauteur des capitales ≈ 0,72 × taille
-        maxSize = Math.Max(maxSize, _style.MinFontSize);
+        var minSize = _style.MinFontSize;
+        maxSize = Math.Max(maxSize, minSize);
+        // Taille choisie pour la bulle : respectée telle quelle, même hors des limites des Options.
+        if (fontSize is > 0) minSize = maxSize = (float)Math.Clamp(fontSize.Value, 1, 1000);
 
         if (Place(zone) is { } result) return result;
 
         // La forme mesurée ne laisse pas la place d'écrire (intérieur mal estimé : contour hérissé, dessin…) :
         // repli sur l'ellipse inscrite dans le cadre plutôt que du texte minuscule au bord de la bulle.
         if (shape is not null && !free && Place(inFrame) is { } fallback) return fallback;
-        return ForcedLayout(face, words, bubble, vertical, horizontal);
+        return ForcedLayout(face, words, minSize, fontSize is > 0, bubble, vertical, horizontal);
 
-        TextLayout? Place(Zone z) => FitCentered(face, words, maxSize, bubble, z, horizontal) is { } centered
+        TextLayout? Place(Zone z) => FitCentered(face, words, minSize, maxSize, bubble, z, horizontal) is { } centered
             ? MoveVertically(face, words, centered, bubble, z, vertical, horizontal)
             : null;
     }
@@ -179,12 +209,12 @@ public sealed class TextRenderer : IDisposable
     /// Met le texte au milieu du cadre. Si ce milieu est mal placé dans la bulle (cadre décalé), le texte y serait
     /// nettement plus petit : on se rapproche alors du centre de la bulle, juste assez pour garder une taille normale.
     /// </summary>
-    private TextLayout? FitCentered(FontFace face, string[] words, float maxSize, Box frame, Zone zone, TextHorizontal horizontal)
+    private TextLayout? FitCentered(FontFace face, string[] words, float minSize, float maxSize, Box frame, Zone zone, TextHorizontal horizontal)
     {
         var frameCenter = frame.Y + frame.Height / 2f;
-        var inFrame = FitLayout(face, words, maxSize, frameCenter, frame, zone, horizontal);
+        var inFrame = FitLayout(face, words, minSize, maxSize, frameCenter, frame, zone, horizontal);
         if (Math.Abs(frameCenter - zone.CenterY) < 1 || inFrame?.FontSize >= maxSize) return inFrame;
-        var inZone = FitLayout(face, words, maxSize, zone.CenterY, frame, zone, horizontal);
+        var inZone = FitLayout(face, words, minSize, maxSize, zone.CenterY, frame, zone, horizontal);
         if (inZone is null) return inFrame;
 
         var enough = inZone.FontSize * 0.9f;
@@ -192,7 +222,7 @@ public sealed class TextRenderer : IDisposable
         for (var t = 0.25f; t < 1; t += 0.25f)
         {
             var center = frameCenter + (zone.CenterY - frameCenter) * t;
-            if (FitLayout(face, words, maxSize, center, frame, zone, horizontal) is { } between && between.FontSize >= enough)
+            if (FitLayout(face, words, minSize, maxSize, center, frame, zone, horizontal) is { } between && between.FontSize >= enough)
                 return between;
         }
         return inZone;
@@ -222,12 +252,14 @@ public sealed class TextRenderer : IDisposable
         return centered;
     }
 
-    /// <summary>Plus grande taille (entre le minimum et <paramref name="maxSize"/>) qui tient dans la zone, ou null.</summary>
-    private TextLayout? FitLayout(FontFace face, string[] words, float maxSize, float centerY, Box frame, Zone zone, TextHorizontal horizontal)
+    /// <summary>Plus grande taille (entre <paramref name="minSize"/> et <paramref name="maxSize"/>) qui tient dans la zone, ou null.</summary>
+    private TextLayout? FitLayout(FontFace face, string[] words, float minSize, float maxSize, float centerY, Box frame, Zone zone,
+        TextHorizontal horizontal)
     {
         TextLayout? best = null;
-        float lo = _style.MinFontSize, hi = maxSize;
+        float lo = minSize, hi = maxSize;
         if (TryLayout(face, words, hi, centerY, frame, zone, horizontal) is { } atMax) return atMax;
+        if (minSize >= maxSize) return null;
         while (hi - lo > 0.5f)
         {
             var size = (lo + hi) / 2;
@@ -235,7 +267,7 @@ public sealed class TextRenderer : IDisposable
             if (layout is not null) { best = layout; lo = size; }
             else hi = size;
         }
-        return best ?? TryLayout(face, words, _style.MinFontSize, centerY, frame, zone, horizontal);
+        return best ?? TryLayout(face, words, minSize, centerY, frame, zone, horizontal);
     }
 
     /// <summary>
@@ -384,12 +416,15 @@ public sealed class TextRenderer : IDisposable
         return (lineHeight + capHeight) / 2;
     }
 
-    /// <summary>Dernier recours : taille minimale, mots coupés, le texte peut déborder un peu.</summary>
-    private TextLayout ForcedLayout(FontFace face, string[] words, Box bubble, TextVertical vertical, TextHorizontal horizontal)
+    /// <summary>
+    /// Dernier recours : le texte peut déborder. Taille minimale automatique : les mots trop longs sont coupés.
+    /// Taille choisie à la main (<paramref name="chosen"/>) : toute la largeur du cadre sert et aucun mot n'est coupé.
+    /// </summary>
+    private TextLayout ForcedLayout(FontFace face, string[] words, float size, bool chosen, Box bubble,
+        TextVertical vertical, TextHorizontal horizontal)
     {
-        var size = _style.MinFontSize;
         using var paint = face.CreatePaint(size);
-        var maxWidth = bubble.Width * 0.8f;
+        var maxWidth = chosen ? Math.Max(bubble.Width, words.Max(w => paint.MeasureText(w))) : bubble.Width * 0.8f;
         var raw = new List<string>();
         var current = "";
         foreach (var word in words)
@@ -398,6 +433,7 @@ public sealed class TextRenderer : IDisposable
             if (paint.MeasureText(candidate) <= maxWidth) { current = candidate; continue; }
             if (current.Length > 0) raw.Add(current);
             current = "";
+            if (chosen) { current = word; continue; }
             foreach (var ch in word)
             {
                 if (current.Length > 0 && paint.MeasureText(current + ch + "-") > maxWidth) { raw.Add(current + "-"); current = ""; }
@@ -443,5 +479,10 @@ public sealed class TextRenderer : IDisposable
     {
         _fonts.Dispose();
         _titleFonts.Dispose();
+        lock (_chosenFonts)
+        {
+            foreach (var fonts in _chosenFonts.Values) fonts.Dispose();
+            _chosenFonts.Clear();
+        }
     }
 }
