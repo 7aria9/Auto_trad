@@ -1,3 +1,4 @@
+using AutoTrad.Core.Detection;
 using AutoTrad.Core.Models;
 using OpenCvSharp;
 
@@ -140,6 +141,11 @@ public sealed class BubbleShape : IDisposable
     public static BubbleShape Analyze(Mat image, Box box, int safeMargin = -1)
     {
         var frame = box.Clamp(image.Width, image.Height);
+        // Bulle rectangulaire : le texte y arrive souvent à un ou deux pixels du bord, et la recherche générale de
+        // l'intérieur perdrait la ligne qui le touche.
+        if (RectangleFinder.InteriorOf(image, frame) is { } rectangle)
+            return AnalyzeIn(image, rectangle.Area, null, safeMargin, out _, rectangle.Interior);
+
         var shape = AnalyzeIn(image, frame, null, safeMargin, out var leaked);
         if (!leaked || frame.Width < 4 || frame.Height < 4) return shape;
 
@@ -207,7 +213,9 @@ public sealed class BubbleShape : IDisposable
 
     /// <param name="frame">Cadre tracé, dans le repère de <paramref name="b"/>, quand l'analyse se fait sur un cadre
     /// agrandi : seules les lettres qui le touchent sont gardées (pas le texte d'une bulle voisine).</param>
-    private static BubbleShape AnalyzeIn(Mat image, Box b, Rect? frame, int safeMargin, out bool leaked)
+    /// <param name="knownInterior">Intérieur déjà connu (bulle rectangulaire), sinon null ; la forme en devient propriétaire.</param>
+    private static BubbleShape AnalyzeIn(Mat image, Box b, Rect? frame, int safeMargin, out bool leaked,
+        Mat? knownInterior = null)
     {
         using var roi = new Mat(image, new Rect(b.X, b.Y, Math.Max(1, b.Width), Math.Max(1, b.Height)));
         using var gray = roi.Channels() == 1 ? roi.Clone() : roi.CvtColor(ColorConversionCodes.BGR2GRAY);
@@ -215,8 +223,10 @@ public sealed class BubbleShape : IDisposable
         // Côtés du cadre posés sur le bord de l'image : une bulle coupée par le bord de la page y touche
         // sans pour autant fuir (il n'y a rien au-delà).
         var pageEdges = new PageEdges(b.X <= 0, b.Y <= 0, b.Right >= image.Width, b.Bottom >= image.Height);
-        var interior = FindInterior(gray, pageEdges, out var backgroundLevel, out leaked);
-        var text = FindText(gray, interior, backgroundLevel, frame, out var letterHeight, out var letterCount);
+        leaked = false;
+        var backgroundLevel = BackgroundLevel(gray);
+        var interior = knownInterior ?? FindInterior(gray, pageEdges, backgroundLevel, out leaked);
+        var text = FindText(gray, interior, backgroundLevel, frame, knownInterior is not null, out var letterHeight, out var letterCount);
 
         // Couleur et uniformité du fond, hors lettres.
         using var bgMask = new Mat();
@@ -233,17 +243,22 @@ public sealed class BubbleShape : IDisposable
         return new BubbleShape(b, interior, text, mean, maxStd <= 14, letterHeight, letterCount, safeMargin);
     }
 
+    /// <summary>Niveau du fond : pixels clairs de la zone centrale (la bulle peut être légèrement teintée).</summary>
+    private static double BackgroundLevel(Mat gray)
+    {
+        var w = gray.Width; var h = gray.Height;
+        using var center = new Mat(gray, new Rect(w / 4, h / 4, Math.Max(1, w / 2), Math.Max(1, h / 2)));
+        return Percentile(center, 0.85);
+    }
+
     /// <summary>
     /// Intérieur = la zone claire connexe au centre de la bulle, trous des lettres comblés.
     /// On n'utilise PAS de fermeture morphologique large : elle ferait déborder la zone par-dessus
     /// le contour vers les marges blanches ou les nuages.
     /// </summary>
-    private static Mat FindInterior(Mat gray, PageEdges pageEdges, out double backgroundLevel, out bool leaked)
+    private static Mat FindInterior(Mat gray, PageEdges pageEdges, double backgroundLevel, out bool leaked)
     {
         var w = gray.Width; var h = gray.Height;
-        // Niveau du fond : pixels clairs de la zone centrale (la bulle peut être légèrement teintée).
-        using var center = new Mat(gray, new Rect(w / 4, h / 4, Math.Max(1, w / 2), Math.Max(1, h / 2)));
-        backgroundLevel = Percentile(center, 0.85);
         var threshold = Math.Max(90, backgroundLevel - 45);
 
         using var bright = gray.Threshold(threshold, 255, ThresholdTypes.Binary);
@@ -408,7 +423,7 @@ public sealed class BubbleShape : IDisposable
     /// Lettres = composantes sombres à l'intérieur de la bulle, de taille compatible avec du texte.
     /// Les morceaux de contour (longs, collés au bord de l'intérieur) sont écartés.
     /// </summary>
-    private static Mat FindText(Mat gray, Mat interior, double backgroundLevel, Rect? frame, out double letterHeight, out int letterCount)
+    private static Mat FindText(Mat gray, Mat interior, double backgroundLevel, Rect? frame, bool rectangle, out double letterHeight, out int letterCount)
     {
         var text = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
         letterHeight = 0; letterCount = 0;
@@ -429,6 +444,8 @@ public sealed class BubbleShape : IDisposable
         var maxW = Math.Max(8, interiorRect.Width * 0.9);
         // Cadre serré autour d'une ou deux lignes : une lettre peut faire presque toute la hauteur du cadre.
         if (frame is { } f) maxH = Math.Max(maxH, f.Height * 1.2);
+        // Cartouche d'une seule ligne : pareil. Son intérieur ne contient aucun morceau de contour.
+        if (rectangle) maxH = Math.Max(maxH, interiorRect.Height * 0.9);
         var heights = new List<int>();
         var keep = new bool[n];
         var li = labels.GetGenericIndexer<int>();
@@ -448,7 +465,7 @@ public sealed class BubbleShape : IDisposable
             var area = stats.At<int>(l, (int)ConnectedComponentsTypes.Area);
             if (area < 3) continue;                       // poussière
             if (ch > maxH || cw > maxW) continue;          // trop grand pour une lettre : contour, dessin
-            if (insideCount[l] < area * 0.5) continue;     // collé au bord : morceau de contour
+            if (!rectangle && insideCount[l] < area * 0.5) continue;     // collé au bord : morceau de contour
             if (frame is { } fr && !fr.IntersectsWith(new Rect(
                     stats.At<int>(l, (int)ConnectedComponentsTypes.Left), stats.At<int>(l, (int)ConnectedComponentsTypes.Top), cw, ch)))
                 continue;                                  // hors du cadre tracé : texte voisin
