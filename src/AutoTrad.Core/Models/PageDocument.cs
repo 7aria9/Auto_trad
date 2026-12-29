@@ -127,6 +127,12 @@ public sealed class Bubble
 
     /// <summary>Police de la traduction : Auto, police des bulles ou police des titres.</summary>
     public TextFont Font { get; set; } = TextFont.Auto;
+    /// <summary>Famille de police choisie pour cette bulle (ex. « Arial ») ; elle passe avant <see cref="Font"/>. Null = aucune.</summary>
+    public string? FontFamily { get; set; }
+    /// <summary>Taille de police choisie, en pixels de l'image ; null = calculée pour tenir dans la bulle.</summary>
+    public double? FontSize { get; set; }
+    /// <summary>Taille réellement utilisée au dernier rendu (0 = pas encore écrite), pour l'afficher dans la fiche.</summary>
+    [JsonIgnore] public float RenderedFontSize { get; set; }
 
     /// <summary>Position verticale de la traduction dans le cadre : au milieu par défaut.</summary>
     public TextVertical Vertical { get; set; } = TextVertical.Middle;

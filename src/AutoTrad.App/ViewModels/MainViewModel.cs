@@ -31,6 +31,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _darkTheme = _settings.Theme != "light";
         ApplyTheme(_darkTheme);
         StatusText = MissingSetupHint() ?? StatusText;
+        LoadFontChoices();
         BubbleViewModel.StyleChanged += () =>
         {
             SelectedPage?.RefreshStatus();
@@ -92,10 +93,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings = updated;
         _pipeline?.Dispose();
         _pipeline = null; // recréé avec les nouveaux réglages au prochain usage
+        LoadFontChoices(); // des polices ont pu être déposées dans le dossier
         Translator = _settings.Translator;
         TargetLanguage = _settings.Translation.TargetLanguage;
         StatusText = MissingSetupHint() ?? "Options enregistrées.";
         if (ShowPreview) await RefreshImageAsync();
+    }
+
+    /// <summary>Met à jour la liste des polices proposées dans chaque fiche.</summary>
+    private void LoadFontChoices()
+    {
+        try { BubbleViewModel.SetFontFamilies(PipelineFactory.AvailableFonts(_settings)); }
+        catch (Exception ex) { StatusText = "Liste des polices illisible : " + ex.Message; }
+        foreach (var bubble in Pages.SelectMany(p => p.Bubbles)) bubble.Refresh();
     }
 
     /// <summary>Ce qui manque pour pouvoir traduire, ou null si tout est prêt.</summary>
@@ -685,6 +695,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 // Après une retouche, seules les bulles modifiées sont effacées et réécrites.
                 bitmap = await Task.Run(() => ToBitmap(pipeline.RenderPreview(page.Model, progress, token)), token);
                 if (_previewCts != cts) { bitmap.Dispose(); return; } // remplacé par un affichage plus récent
+                foreach (var b in page.Bubbles) b.RefreshRenderedSize();
             }
             else
             {

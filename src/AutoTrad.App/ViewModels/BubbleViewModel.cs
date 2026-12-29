@@ -3,8 +3,15 @@ using AutoTrad.Core.Models;
 using AutoTrad.Core.Rendering;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace AutoTrad.App.ViewModels;
+
+/// <summary>Entrée de la liste des polices : police habituelle (Options) ou famille précise.</summary>
+public sealed record FontChoice(string Label, TextFont Font, string? Family)
+{
+    public override string ToString() => Label; // affichage et recherche au clavier dans la liste
+}
 
 /// <summary>Enveloppe éditable d'une bulle : les modifications sont écrites directement dans le modèle.</summary>
 public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
@@ -93,7 +100,7 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         set { if (Model.Edited != value) { Model.Edited = value; OnPropertyChanged(); } }
     }
 
-    /// <summary>Choix de la police dans la liste : Auto (style détecté), Normal, Gras, Italique, Gras italique.</summary>
+    /// <summary>Choix du style dans la liste : Auto (style détecté), Normal, Gras, Italique, Gras italique.</summary>
     public static string[] StyleChoices { get; } =
         Enum.GetValues<FontVariant>().Select(v => v.Label()).ToArray();
 
@@ -146,20 +153,70 @@ public sealed partial class BubbleViewModel(Bubble model) : ObservableObject
         }
     }
 
-    /// <summary>Police de la traduction, dans l'ordre de <see cref="TextFont"/>.</summary>
-    public static string[] FontChoices { get; } = ["Auto", "Bulles", "Titres"];
+    private static readonly FontChoice[] UsualFonts =
+    [
+        new("Par défaut", TextFont.Auto, null),
+        new("Police des bulles", TextFont.Bubble, null),
+        new("Police des titres", TextFont.Title, null),
+    ];
+    private static IReadOnlyList<FontChoice> _allFonts = UsualFonts;
 
-    public int FontIndex
+    /// <summary>Familles proposées après les polices habituelles (au démarrage et après un passage dans les Options).</summary>
+    public static void SetFontFamilies(IEnumerable<string> families) =>
+        _allFonts = [.. UsualFonts, .. families.Select(f => new FontChoice(f, TextFont.Auto, f))];
+
+    /// <summary>Polices au choix. Une police du projet absente de cet ordinateur reste affichée, signalée comme introuvable.</summary>
+    public IReadOnlyList<FontChoice> FontChoices =>
+        Model.FontFamily is null || FindFont() is not null ? _allFonts : [.. _allFonts, MissingFont()];
+
+    private FontChoice? FindFont() =>
+        _allFonts.FirstOrDefault(c => c.Family is not null && c.Family.Equals(Model.FontFamily, StringComparison.OrdinalIgnoreCase));
+
+    private FontChoice MissingFont() => new(Model.FontFamily + " (introuvable)", TextFont.Auto, Model.FontFamily);
+
+    public FontChoice? FontChoice
     {
-        get => (int)Model.Font;
+        get => Model.FontFamily is null ? UsualFonts[(int)Model.Font] : FindFont() ?? MissingFont();
         set
         {
-            if (value < 0 || (int)Model.Font == value) return;
-            Model.Font = (TextFont)value;
+            // null : la liste vient d'être remplacée ou la fiche est recyclée, ce n'est pas un choix.
+            if (value is null || value == FontChoice) return;
+            Model.Font = value.Font;
+            Model.FontFamily = value.Family;
             OnPropertyChanged();
             StyleChanged?.Invoke();
         }
     }
+
+    /// <summary>Taille de la traduction en pixels ; vide = automatique.</summary>
+    public decimal? FontSizeValue
+    {
+        get => Model.FontSize is { } size ? (decimal)size : null;
+        set
+        {
+            var size = value is > 0 ? (double?)value : null;
+            if (Model.FontSize == size) return;
+            Model.FontSize = size;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasFontSize));
+            StyleChanged?.Invoke();
+        }
+    }
+
+    public bool HasFontSize => Model.FontSize is not null;
+
+    /// <summary>Taille automatique, connue dès que la bulle a été écrite une fois (aperçu ou export).</summary>
+    public string AutoFontSizeText => Model.RenderedFontSize > 0 ? $"Auto ({Model.RenderedFontSize:0})" : "Auto";
+
+    /// <summary>Point de départ des boutons + et − quand la taille est automatique (20 si la bulle n'a pas encore été écrite).</summary>
+    public decimal AutoFontSize => Model.RenderedFontSize > 0 ? (decimal)Math.Round(Model.RenderedFontSize) : 20;
+
+    /// <summary>Retour à la taille automatique.</summary>
+    [RelayCommand]
+    private void ResetFontSize() => FontSizeValue = null;
+
+    /// <summary>Un aperçu vient d'être calculé : la taille automatique affichée est à jour.</summary>
+    public void RefreshRenderedSize() => OnPropertyChanged(nameof(AutoFontSizeText));
 
     /// <summary>Positions verticales, dans l'ordre de lecture (haut, milieu, bas).</summary>
     private static readonly TextVertical[] Verticals = [TextVertical.Top, TextVertical.Middle, TextVertical.Bottom];

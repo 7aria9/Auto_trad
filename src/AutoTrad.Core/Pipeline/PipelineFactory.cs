@@ -34,6 +34,10 @@ public static class PipelineFactory
     public static IReadOnlyList<string> FontFolders(AppSettings s) =>
         FontLibrary.DefaultFolders(s.BaseDirectory, AppSettings.UserDirectory);
 
+    /// <summary>Familles de police proposées dans la fiche d'une bulle.</summary>
+    public static IReadOnlyList<string> AvailableFonts(AppSettings s) =>
+        FontLibrary.AvailableFamilies(FontFolders(s), WithResolvedFont(s).FontPath);
+
     /// <summary>La famille choisie est-elle trouvée, et quelle police sert pour chaque variante ?</summary>
     public static (bool Found, string Description) FontStatus(AppSettings s)
     {

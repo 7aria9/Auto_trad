@@ -25,15 +25,20 @@ public sealed class FontLibrary : IDisposable
     private readonly List<SKTypeface> _owned = new();
     private readonly Dictionary<FontVariant, FontFace> _cache = new();
     private readonly IReadOnlyList<string> _families;
+    /// <summary>Famille choisie telle quelle dans la liste : « Arial » ne doit pas donner « Arial Black ».</summary>
+    private readonly string? _exact;
 
-    public FontLibrary(TextStyle style, IEnumerable<string>? folders = null)
+    /// <param name="exactFamily"><see cref="TextStyle.FontFamily"/> est un nom de famille exact, pas le début d'un nom.</param>
+    public FontLibrary(TextStyle style, IEnumerable<string>? folders = null, bool exactFamily = false)
     {
+        if (exactFamily) _exact = style.FontFamily;
         var searchFolders = (folders ?? [Path.Combine(AppContext.BaseDirectory, "fonts")]).ToList();
         if (style.FontPath is { Length: > 0 } path && File.Exists(path))
         {
             // Fichier choisi à la main : sa famille passe en premier, ses variantes sont cherchées à côté de lui.
             if (Load(path, "fichier choisi") is { } chosen)
             {
+                FileFamily = chosen.Family;
                 _families = new[] { chosen.Family }.Concat(Families(style)).ToList();
                 searchFolders.Insert(0, Path.GetDirectoryName(path)!);
             }
@@ -41,8 +46,7 @@ public sealed class FontLibrary : IDisposable
         _families ??= Families(style).ToList();
 
         foreach (var folder in searchFolders.Where(Directory.Exists).Distinct())
-        foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories)
-                     .Where(f => f.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".otf", StringComparison.OrdinalIgnoreCase)))
+        foreach (var file in FontFiles(folder))
             Load(file, "dossier " + folder);
 
         AddInstalled();
@@ -51,6 +55,39 @@ public sealed class FontLibrary : IDisposable
     /// <summary>Dossiers où déposer les polices : « fonts » à côté de l'exe et dans les réglages de l'utilisateur.</summary>
     public static IReadOnlyList<string> DefaultFolders(string baseDirectory, string userDirectory) =>
         [Path.Combine(baseDirectory, "fonts"), Path.Combine(userDirectory, "fonts")];
+
+    /// <summary>Famille du fichier choisi à la main (<see cref="TextStyle.FontPath"/>), ou null.</summary>
+    public string? FileFamily { get; }
+
+    /// <summary>
+    /// Familles que l'on peut choisir : d'abord celles des fichiers déposés dans les dossiers de polices
+    /// (et du fichier choisi à la main), puis celles installées sur l'ordinateur, par ordre alphabétique.
+    /// </summary>
+    public static IReadOnlyList<string> AvailableFamilies(IEnumerable<string> folders, string? fontPath = null)
+    {
+        var files = folders.Where(Directory.Exists).SelectMany(FontFiles).ToList();
+        if (fontPath is { Length: > 0 } && File.Exists(fontPath)) files.Add(fontPath);
+        var own = new List<string>();
+        foreach (var file in files)
+        {
+            try
+            {
+                using var tf = SKTypeface.FromFile(file);
+                if (tf is not null) own.Add(tf.FamilyName);
+            }
+            catch { /* fichier illisible : ignoré, comme au chargement */ }
+        }
+        return Sorted(own).Concat(Sorted(SKFontManager.Default.GetFontFamilies()))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        static IEnumerable<string> Sorted(IEnumerable<string> names) => names
+            .Where(n => !string.IsNullOrWhiteSpace(n) && n[0] is not ('@' or '.')) // variantes verticales et polices système cachées
+            .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase);
+    }
+
+    private static IEnumerable<string> FontFiles(string folder) =>
+        Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".otf", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>La famille demandée (et non une famille de secours) a-t-elle été trouvée ?</summary>
     public bool HasPrimaryFamily => _candidates.Any(c => Matches(c, _families[0]));
@@ -79,7 +116,7 @@ public sealed class FontLibrary : IDisposable
         {
             var best = _candidates
                 .Where(c => Matches(c, family))
-                .Select(c => (c, score: (c.Bold != bold ? 10 : 0) + (c.Italic != italic ? 10 : 0) + ExtraWords(c, family)
+                .Select(c => (c, score: (c.Bold != bold ? 10 : 0) + (c.Italic != italic ? 10 : 0) + ExtraWords(c.Family, family)
                                          + (c.Bold && !bold ? 5 : 0))) // un gras pour du normal est pire qu'un normal pour du gras
                 .OrderBy(x => x.score)
                 .Select(x => x.c)
@@ -114,7 +151,7 @@ public sealed class FontLibrary : IDisposable
         var manager = SKFontManager.Default;
         var installed = manager.GetFontFamilies();
         foreach (var family in _families)
-        foreach (var name in installed.Where(n => Compact(n).StartsWith(Compact(family), StringComparison.Ordinal)))
+        foreach (var name in installed.Where(n => Matches(n, family)))
         foreach (var fs in new[] { SKFontStyle.Normal, SKFontStyle.Bold, SKFontStyle.Italic, SKFontStyle.BoldItalic })
         {
             var tf = manager.MatchFamily(name, fs);
@@ -126,7 +163,9 @@ public sealed class FontLibrary : IDisposable
                 continue;
             }
             _owned.Add(tf);
-            _candidates.Add(Describe(tf, name + " " + StyleName(tf), "installée"));
+            // Nom exact demandé : on garde ce nom (le système peut en rendre un autre, traduit par exemple).
+            var described = Describe(tf, name + " " + StyleName(tf), "installée");
+            _candidates.Add(family == _exact ? described with { Family = name } : described);
         }
     }
 
@@ -147,16 +186,22 @@ public sealed class FontLibrary : IDisposable
         (true, true) => "Bold Italic", (true, false) => "Bold", (false, true) => "Italic", _ => "Regular",
     };
 
-    private static bool Matches(Candidate c, string family)
+    private bool Matches(Candidate c, string family) => Matches(c.Family, family);
+
+    private bool Matches(string name, string family)
     {
+        if (name.Equals(family, StringComparison.OrdinalIgnoreCase)) return true;
         var f = Compact(family);
-        return Compact(c.Family).StartsWith(f, StringComparison.Ordinal);
+        // Nom sans lettre latine (« メイリオ ») : seul le nom exact convient, sinon tout correspondrait.
+        if (f.Length == 0 || !Compact(name).StartsWith(f, StringComparison.Ordinal)) return false;
+        // Nom exact : seules ses variantes rangées à part (« Komika Text Bold ») sont acceptées.
+        return family != _exact || ExtraWords(name, family) == 0;
     }
 
     /// <summary>Mots en plus du nom de famille (« Kaps », « Tight »…) : variante moins standard, légère pénalité.</summary>
-    private static int ExtraWords(Candidate c, string family)
+    private static int ExtraWords(string name, string family)
     {
-        var rest = Compact(c.Family);
+        var rest = Compact(name);
         var f = Compact(family);
         rest = rest.StartsWith(f, StringComparison.Ordinal) ? rest[f.Length..] : rest;
         rest = Regex.Replace(rest, "regular|normal|book|roman|plain|bold|italic|oblique", "");

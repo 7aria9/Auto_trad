@@ -25,7 +25,8 @@ puis efface le texte d'origine et écrit la traduction à sa place.
 - **Relecture confortable** : l'image et la liste des bulles défilent ensemble, bouton **Traduire** sur chaque
   bulle pour la retraduire seule, aperçu du résultat avant l'export.
 - **Rien n'est remplacé sans votre accord** : seules les bulles **validées** sont écrites à l'export.
-- Écriture dans la famille de polices **Komika**, avec gras et italique repris de l'original.
+- Écriture dans la famille de polices **Komika**, avec gras et italique repris de l'original ; police et taille
+  réglables bulle par bulle.
 - Interface moderne en **thème sombre ou clair**.
 
 | Thème sombre (par défaut) | Thème clair |
@@ -89,8 +90,10 @@ marchent aussi. En attendant, Comic Neue (licence libre OFL, livrée) est utilis
 4. **2 · Traduire** (F7) : seules les bulles sans traduction sont envoyées, vos corrections sont gardées.
    Le bouton **Traduire** d'une fiche retraduit cette seule bulle, le reste de la page servant de contexte.
 5. **Relire** dans la colonne de droite : corriger la traduction, cocher **Validée** ou **Ignorer**, changer
-   si besoin le type (bulle ou texte libre) et la **Police** (Auto = style détecté). Le texte est écrit au
-   milieu du cadre ; **Position** le place en haut ou en bas, à gauche ou à droite. L'image et la liste
+   si besoin le type (bulle ou texte libre) et le **Style** (Auto = gras ou italique détecté).
+   **Police** : celle des Options par défaut, ou n'importe quelle autre de votre dossier de polices ou de
+   l'ordinateur. **Taille** : automatique par défaut (la plus grande qui tient dans la bulle), ou celle que
+   vous choisissez, respectée même si le texte déborde. Le texte est écrit au milieu du cadre ; **Position** le place en haut ou en bas, à gauche ou à droite. L'image et la liste
    défilent ensemble : faire défiler l'image amène les fiches des bulles visibles, et inversement.
    Cadre rouge = à valider, vert = validée, orange = texte à relire, violet = texte libre.
 6. **Aperçu** (F6) pour voir le rendu final. **Enregistrer le projet** (Ctrl+S) pour reprendre plus tard.

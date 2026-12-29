@@ -166,7 +166,7 @@
           <Grid ColumnDefinitions="170,*">
             <TextBlock Classes="label" Text="Texte libre" />
             <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:OptionsViewModel.FreeTextFontChoices}" SelectedIndex="{Binding FreeTextFontIndex}"
-                      MinWidth="200" ToolTip.Tip="Police des textes libres dont la police est « Auto ». Chaque texte libre peut en changer dans sa carte (Famille)." />
+                      MinWidth="200" ToolTip.Tip="Police des textes libres dont la police est « Par défaut ». Chaque bulle ou texte libre peut en changer dans sa fiche (Police)." />
           </Grid>
           <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Classes="label" Text="Fichier de police" />
