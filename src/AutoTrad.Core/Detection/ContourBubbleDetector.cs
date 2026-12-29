@@ -10,7 +10,7 @@ namespace AutoTrad.Core.Detection;
 /// </summary>
 public sealed class ContourBubbleDetector : IBubbleDetector
 {
-    public int BrightThreshold { get; init; } = 225;
+    public int BrightThreshold { get; init; } = RectangleFinder.BrightThreshold;
     public double MinAreaRatio { get; init; } = 0.0015;
     public double MaxAreaRatio { get; init; } = 0.35;
     public double MinFillRatio { get; init; } = 0.45;
@@ -59,7 +59,9 @@ public sealed class ContourBubbleDetector : IBubbleDetector
             results.Add((new Box(rect.X, rect.Y, rect.Width, rect.Height), confidence));
         }
 
-        return Nms.Apply(results, 0.3);
+        // Bulles rectangulaires au texte serré, que l'érosion ci-dessus casse en morceaux.
+        var rectangles = RectangleFinder.Find(gray, bright, imageArea * MinAreaRatio, imageArea * MaxAreaRatio, RemoveGutterRows);
+        return Nms.Apply(RectangleFinder.Merge(results, rectangles), 0.3);
     }
 
     /// <summary>

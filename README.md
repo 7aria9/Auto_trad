@@ -134,7 +134,7 @@ L'ancien effacement OpenCV, instantané mais flou, reste disponible dans Options
 
 | Étape | Outil | Local ? |
 |---|---|---|
-| Détection des bulles | Détection par contours OpenCV, ou modèle YOLO ONNX optionnel | Oui |
+| Détection des bulles | Détection par contours OpenCV (ovales et rectangles), ou modèle YOLO ONNX optionnel | Oui |
 | Lecture du texte (OCR) | **PaddleOCR** PP-OCRv6 via ONNX Runtime (défaut), **Tesseract 5** en secours, ou Claude (vision) | PaddleOCR et Tesseract : oui. Claude : API |
 | Traduction | **Claude** (défaut, `claude-opus-5-5`), **DeepL**, **Ollama** ou manuelle | Claude, DeepL : API. Ollama, manuelle : oui |
 | Effacement du texte | Fond uni repeint, sinon **LaMa** (défaut) ou inpainting OpenCV | Oui |
@@ -186,7 +186,7 @@ Le fichier livré à côté de l'exe ne sert que de valeurs par défaut ; vos r�
 ```
 src/AutoTrad.Core    Bibliothèque : tout le pipeline (réutilisable)
   Analysis/          BubbleShape (forme de la bulle), TextStyleDetector (gras/italique), FreeText (titres), RotatedPatch
-  Detection/         ContourBubbleDetector, YoloBubbleDetector, ClaudeFreeTextFinder
+  Detection/         ContourBubbleDetector, RectangleFinder, YoloBubbleDetector, ClaudeFreeTextFinder
   Ocr/               PaddleOcrEngine, TesseractOcrEngine (+ OutlinedText), ClaudeVisionOcr, nettoyage
   Translation/       ClaudeTranslator, DeepLTranslator, OllamaTranslator, ManualTranslator
   Inpainting/        LamaTextEraser, OpenCvTextEraser
