@@ -321,9 +321,16 @@ public static class FreeText
         var b = box.Clamp(image.Width, image.Height);
         if (b.Width < 4 || b.Height < 4) return true;
         using var shape = BubbleShape.Analyze(image, b);
+        return LooksLikeBubble(image, shape);
+    }
+
+    /// <summary>Même question pour une forme déjà analysée sur <paramref name="image"/>.</summary>
+    /// <param name="minLevel">Clarté minimale du fond (0-255).</param>
+    internal static bool LooksLikeBubble(Mat image, BubbleShape shape, double minLevel = 215)
+    {
         var interior = Cv2.CountNonZero(shape.Interior) / (double)(shape.Bounds.Width * shape.Bounds.Height);
         var level = Luma(shape.Background);
-        if (level < 215 || interior < 0.3) return false;
+        if (level < minLevel || interior < 0.3) return false;
         // Bulle un peu transparente à cheval sur deux fonds : deux zones unies de clartés différentes.
         return shape.UniformBackground || FlatBackground(image, shape);
     }

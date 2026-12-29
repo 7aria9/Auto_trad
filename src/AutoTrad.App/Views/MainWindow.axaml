@@ -66,6 +66,44 @@
       <Setter Property="Background" Value="#1E38BDF8" />
       <Setter Property="BoxShadow" Value="0 0 18 0 #9038BDF8" />
     </Style>
+    <!-- Bulle au contour reconnu : le contour remplace le rectangle, gardé en filigrane pour les poignées -->
+    <Style Selector="Border.bubble.traced, Border.bubble.traced:pointerover, Border.bubble.traced.selected">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="{x:Null}" />
+      <Setter Property="BoxShadow" Value="none" />
+    </Style>
+    <Style Selector="Rectangle.frame">
+      <Setter Property="Stroke" Value="#9038BDF8" />
+      <Setter Property="StrokeThickness" Value="1.5" />
+      <Setter Property="StrokeDashArray" Value="4,4" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="Path.contour">
+      <Setter Property="Stroke" Value="#FF4D6D" />
+      <Setter Property="StrokeThickness" Value="3" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Fill" Value="#14FF4D6D" />
+    </Style>
+    <Style Selector="Path.contour:pointerover">
+      <Setter Property="Fill" Value="#28FF4D6D" />
+    </Style>
+    <Style Selector="Path.contour.validated">
+      <Setter Property="Stroke" Value="#22C55E" />
+      <Setter Property="Fill" Value="#1422C55E" />
+    </Style>
+    <Style Selector="Path.contour.skip">
+      <Setter Property="Stroke" Value="#9A98A6" />
+      <Setter Property="Fill" Value="Transparent" />
+    </Style>
+    <Style Selector="Path.contour.edited">
+      <Setter Property="Stroke" Value="#FF9A2E" />
+      <Setter Property="Fill" Value="#1CFF9A2E" />
+    </Style>
+    <Style Selector="Path.contour.selected">
+      <Setter Property="Stroke" Value="#38BDF8" />
+      <Setter Property="StrokeThickness" Value="4" />
+      <Setter Property="Fill" Value="#1E38BDF8" />
+    </Style>
     <Style Selector="Border.handle">
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
@@ -437,11 +475,27 @@
                             Classes.free="{Binding IsFreeText}"
                             Classes.edited="{Binding Edited}"
                             Classes.selected="{Binding IsSelected}"
+                            Classes.traced="{Binding HasContour}"
                             Width="{Binding Width}" Height="{Binding Height}"
                             RenderTransform="{Binding Rotation}"
                             Cursor="SizeAll"
                             PointerPressed="OnBubblePressed">
                       <Panel>
+                        <Rectangle Classes="frame">
+                          <Rectangle.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                              <Binding Path="IsSelected" />
+                              <Binding Path="HasContour" />
+                            </MultiBinding>
+                          </Rectangle.IsVisible>
+                        </Rectangle>
+                        <Canvas IsVisible="{Binding HasContour}">
+                          <Path Classes="contour" Data="{Binding ContourGeometry}"
+                                Classes.validated="{Binding Validated}"
+                                Classes.skip="{Binding Skip}"
+                                Classes.edited="{Binding Edited}"
+                                Classes.selected="{Binding IsSelected}" />
+                        </Canvas>
                         <Border Classes="badge"
                                 Classes.validated="{Binding Validated}"
                                 Classes.skip="{Binding Skip}"

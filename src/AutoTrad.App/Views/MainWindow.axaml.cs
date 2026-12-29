@@ -117,7 +117,7 @@ public partial class MainWindow : Window
         {
             var r = Normalize(_dragStart, e.GetPosition(Overlay));
             DrawPreview.IsVisible = false;
-            vm.AddBubble(new Box((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height));
+            _ = vm.AddBubbleAsync(new Box((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height));
         }
         else if (_dragBubble is not null && (_moved || _drag != DragKind.Move)
                  && (_dragBubble.Bounds != _startBounds || _dragBubble.Angle != _startAngle))

@@ -80,10 +80,13 @@ marchent aussi. En attendant, Comic Neue (licence libre OFL, livrée) est utilis
 2. **1 · Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR local. Deux bulles
    soudées l'une à l'autre reçoivent chacune leur cadre, donc leur propre traduction.
 3. **Corriger les cadres** si besoin :
+   - la sélection suit le **contour réel** de chaque bulle ; un texte libre garde un rectangle ;
    - clic pour sélectionner, glisser pour déplacer, poignées d'angle pour redimensionner ;
    - **texte penché** : poignée ronde au-dessus du cadre pour le faire pivoter (Maj : par pas de 15°), ou
      champ **Angle** de la fiche. Le texte est redressé pour la lecture, puis effacé et réécrit avec le même angle ;
-   - **Dessiner** un cadre autour d'une bulle oubliée ou d'un titre ;
+   - **Dessiner** un rectangle, même grossier, autour d'une bulle oubliée : il s'ajuste à son bord. Double bulle :
+     seul le côté encadré est pris, ou un cadre par bulle si le rectangle couvre les deux. Autour d'un titre ou
+     d'un texte sur le dessin, le rectangle reste tel que tracé ;
    - **Fusionner** (Ctrl+M) deux cadres sélectionnés avec Ctrl+clic ;
    - **Supprimer** (Suppr) une fausse détection ;
    - **Relire** (Ctrl+R) le texte des cadres modifiés (en orange).
