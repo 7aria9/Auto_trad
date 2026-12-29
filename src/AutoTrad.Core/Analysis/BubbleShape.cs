@@ -430,7 +430,8 @@ public sealed class BubbleShape : IDisposable
 
         using var dark = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.BinaryInv);
         Cv2.BitwiseAnd(dark, interior, dark);
-        RemoveStraightLines(dark, interior);
+        // Rectangle plein : aucun trait ne le traverse, et ses lettres, hautes par rapport à lui, passeraient pour des traits.
+        if (!rectangle) RemoveStraightLines(dark, interior);
 
         // Bande au bord de l'intérieur : un morceau de contour y passe l'essentiel de son temps.
         using var inner = interior.Erode(Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(9, 9)), borderType: BorderTypes.Constant, borderValue: Scalar.All(0));

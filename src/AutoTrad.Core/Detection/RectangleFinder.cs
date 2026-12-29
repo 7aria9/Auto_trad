@@ -58,7 +58,8 @@ internal static class RectangleFinder
         if (best.Match == 0) return null;
 
         using var mask = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
-        Cv2.DrawContours(mask, new[] { best.Rectangle.Contour }, -1, Scalar.All(255), thickness: -1);
+        // Enveloppe convexe : une lettre qui touche le bord y creuse une encoche, et ne serait ni lue ni effacée.
+        Cv2.DrawContours(mask, new[] { Cv2.ConvexHull(best.Rectangle.Contour) }, -1, Scalar.All(255), thickness: -1);
         if (best.Rectangle.Erosion > 0)
         {
             using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3));

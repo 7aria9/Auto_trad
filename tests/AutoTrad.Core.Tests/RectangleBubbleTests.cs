@@ -50,6 +50,30 @@ public class RectangleBubbleTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(1.0)]
+    [InlineData(2.0)]
+    public void Toutes_les_lettres_sont_dans_le_masque_a_effacer(double scale)
+    {
+        using var source = Cv2.ImRead(FixturePath);
+        using var img = source.Resize(new Size(), scale, scale, InterpolationFlags.Cubic);
+        using var gray = img.CvtColor(ColorConversionCodes.BGR2GRAY);
+        foreach (var box in new ContourBubbleDetector().Detect(img).Select(d => d.Box))
+        {
+            using var shape = BubbleShape.Analyze(img, box);
+            // Tout l'intérieur du cadre, sans le bord ni les coins arrondis.
+            int dx = (int)(8 * scale), dy = (int)(2 * scale);
+            var inside = new Rect(box.X + dx, box.Y + dy, box.Width - 2 * dx, box.Height - 2 * dy);
+            using var roi = new Mat(gray, inside);
+            using var dark = roi.Threshold(110, 255, ThresholdTypes.BinaryInv);
+            using var mask = new Mat(shape.TextMask, new Rect(inside.X - shape.Bounds.X, inside.Y - shape.Bounds.Y, inside.Width, inside.Height));
+            var total = Cv2.CountNonZero(dark);
+            Cv2.Subtract(dark, mask, dark);
+            output.WriteLine($"{box} : {Cv2.CountNonZero(dark)} pixels sombres oubliés sur {total}");
+            Assert.True(Cv2.CountNonZero(dark) <= total * 0.01);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Cartouche_d_une_ligne_au_texte_serre(bool outlined)
@@ -63,7 +87,13 @@ public class RectangleBubbleTests(ITestOutputHelper output)
         var found = Assert.Single(new ContourBubbleDetector().Detect(img)).Box;
         Assert.True(found.IoU(new Box(rect.X, rect.Y, rect.Width, rect.Height)) > 0.85, found.ToString());
         using var shape = BubbleShape.Analyze(img, found);
-        Assert.True(shape.LetterCount >= 12, $"{shape.LetterCount} lettres");
+        // 14 lettres, dont certaines se touchent.
+        Assert.True(shape.LetterCount >= 8, $"{shape.LetterCount} lettres");
+        using var gray = new Mat(img, new Rect(158, 253, 250, 24)).CvtColor(ColorConversionCodes.BGR2GRAY);
+        using var dark = gray.Threshold(110, 255, ThresholdTypes.BinaryInv);
+        using var mask = new Mat(shape.TextMask, new Rect(158 - shape.Bounds.X, 253 - shape.Bounds.Y, 250, 24));
+        Cv2.Subtract(dark, mask, dark);
+        Assert.Equal(0, Cv2.CountNonZero(dark));
     }
 
     [Fact]
