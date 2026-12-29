@@ -34,7 +34,11 @@ public sealed partial class TranslationPipeline(
         using var image = LoadImage(imagePath);
         var page = new PageDocument { ImagePath = Path.GetFullPath(imagePath), Width = image.Width, Height = image.Height };
 
-        var detections = detector.Detect(image);
+        // Doubles bulles soudées (une seule zone blanche) : un cadre par bulle.
+        var detected = detector.Detect(image);
+        var detections = detected
+            .SelectMany(d => DoubleBubble.Split(image, d.Box).Select(box => (Box: box, d.Confidence)))
+            .ToList();
         var texts = new string?[detections.Count];
         var measures = new (double Weight, double Slant)?[detections.Count];
         // Lecture en parallèle (utile pour un OCR distant ; Tesseract se sérialise de lui-même).
@@ -62,19 +66,28 @@ public sealed partial class TranslationPipeline(
         }
         if (FreeTextFinder is not null)
         {
+            var splitBoxes = detected.Select(d => d.Box).Where(d => detections.All(x => x.Box != d)).ToList();
             foreach (var box in FreeTextFinder.Find(image))
             {
                 var b = box.Clamp(image.Width, image.Height);
                 if (b.Width < MinBubbleSize || b.Height < MinBubbleSize) continue;
                 if (page.Bubbles.Any(x => x.Bounds.IoU(b) > 0.3 || Contains(x.Bounds, b))) continue; // déjà une bulle
-                var bubble = new Bubble { Bounds = b, Confidence = 1, Kind = BubbleKind.FreeText };
+                if (splitBoxes.Any(d => d.IoU(b) > 0.3)) continue; // double bulle déjà coupée, vue ici d'un seul tenant
                 if (FreeText.LooksLikeBubble(image, b))
                 {
-                    // Bulle que le détecteur a manquée (un peu transparente, coupée par le bord…) : c'est une bulle.
-                    bubble.Kind = BubbleKind.Bubble;
-                    bubble.SourceText = ReadBubble(image, b, bubble, page.Bubbles.Select(x => x.Bounds).ToList());
+                    // Bulle que le détecteur a manquée (un peu transparente, coupée par le bord…) : c'est une bulle, ou deux.
+                    var boxes = DoubleBubble.Split(image, b);
+                    var others = page.Bubbles.Select(x => x.Bounds).ToList();
+                    foreach (var part in boxes)
+                    {
+                        var found = new Bubble { Bounds = part, Confidence = 1, Kind = BubbleKind.Bubble };
+                        found.SourceText = ReadBubble(image, part, found, others.Concat(boxes.Where(o => o != part)));
+                        if (found.SourceText.Count(char.IsLetter) >= 2) page.Bubbles.Add(found);
+                    }
+                    continue;
                 }
-                else ReadFreeText(image, bubble.Bounds, bubble);
+                var bubble = new Bubble { Bounds = b, Confidence = 1, Kind = BubbleKind.FreeText };
+                ReadFreeText(image, bubble.Bounds, bubble);
                 if (bubble.SourceText.Count(char.IsLetter) >= 2) page.Bubbles.Add(bubble);
             }
             page.Renumber();
@@ -308,7 +321,13 @@ public sealed partial class TranslationPipeline(
         if (b.Kind == BubbleKind.FreeText) return BubbleShape.AnalyzeFree(source, box, b.TextChannel);
         var shape = BubbleShape.Analyze(source, box);
         // Sans ça, effacer une bulle effacerait aussi la fin du texte d'une voisine qui la chevauche.
-        if (patch is null) shape.ExcludeNeighbours(box, NeighbourBoxes(page, b));
+        if (patch is null)
+        {
+            shape.ExcludeNeighbours(box, NeighbourBoxes(page, b));
+            shape.KeepOwnSide(box, page.Bubbles
+                .Where(o => o != b && !o.Skip && o.Kind == BubbleKind.Bubble && !RotatedPatch.IsRotated(o.Angle))
+                .Select(o => o.Bounds));
+        }
         return shape;
     }
 
