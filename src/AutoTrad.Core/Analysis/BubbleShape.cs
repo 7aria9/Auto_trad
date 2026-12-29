@@ -29,6 +29,7 @@ public sealed class BubbleShape : IDisposable
     public Mat? EraseMask { get; private init; }
     public bool IsFreeText => Effect is not null;
 
+    private readonly int _safeMargin;
     private readonly int[] _left;
     private readonly int[] _right;
 
@@ -42,12 +43,26 @@ public sealed class BubbleShape : IDisposable
         LetterHeight = letterHeight;
         LetterCount = letterCount;
 
-        // Zone sûre pour écrire : l'intérieur rétréci d'une marge.
-        using var safe = new Mat();
-        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * safeMargin + 1, 2 * safeMargin + 1));
-        Cv2.Erode(interior, safe, kernel, borderType: BorderTypes.Constant, borderValue: Scalar.All(0));
+        _safeMargin = safeMargin;
         _left = new int[interior.Rows];
         _right = new int[interior.Rows];
+        MeasureWritableRows(interior);
+    }
+
+    /// <summary>Zone sûre pour écrire : <paramref name="area"/> rétrécie d'une marge, mesurée ligne par ligne.</summary>
+    /// <param name="own">Part de la zone réservée à cette bulle (doubles bulles), null = toute la zone.</param>
+    private void MeasureWritableRows(Mat area, Mat? own = null)
+    {
+        using var safe = new Mat();
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * _safeMargin + 1, 2 * _safeMargin + 1));
+        Cv2.Erode(area, safe, kernel, borderType: BorderTypes.Constant, borderValue: Scalar.All(0));
+        if (own is not null)
+        {
+            // Côté voisin il n'y a pas de contour à éviter : juste de quoi séparer nettement les deux textes.
+            var gap = 2 * Math.Max(2, (int)Math.Round(LetterHeight * 0.4)) + 1;
+            using var apart = own.Erode(Cv2.GetStructuringElement(MorphShapes.Rect, new Size(gap, gap)));
+            Cv2.BitwiseAnd(safe, apart, safe);
+        }
         var idx = safe.GetGenericIndexer<byte>();
         for (var y = 0; y < safe.Rows; y++)
         {
@@ -55,6 +70,49 @@ public sealed class BubbleShape : IDisposable
             for (var x = 0; x < safe.Cols; x++) if (idx[y, x] != 0) { _left[y] = x; break; }
             for (var x = safe.Cols - 1; x >= 0; x--) if (idx[y, x] != 0) { _right[y] = x; break; }
         }
+    }
+
+    /// <summary>
+    /// Doubles bulles soudées : l'intérieur se prolonge dans la bulle voisine. Réserve à chacune son côté, pour que
+    /// les deux traductions ne se touchent pas. La limite est la ligne où les ovales inscrits dans les deux cadres se
+    /// croisent. Sans effet si les intérieurs sont séparés par un trait.
+    /// </summary>
+    public void KeepOwnSide(Box own, IEnumerable<Box> neighbours)
+    {
+        // Presque le même cadre : doublon, pas une bulle voisine.
+        var others = neighbours.Where(o => o.Area > 0 && Overlaps(o, own) && o.IoU(own) < 0.5).ToList();
+        if (others.Count == 0 || own.Area == 0) return;
+        using var area = Interior.Clone();
+        var ai = area.GetGenericIndexer<byte>();
+        var changed = false;
+        foreach (var other in others)
+        {
+            var theirs = new List<(int X, int Y)>();
+            int beyond = 0, total = 0;
+            for (var y = 0; y < area.Rows; y++)
+            for (var x = 0; x < area.Cols; x++)
+            {
+                if (ai[y, x] == 0) continue;
+                total++;
+                var mine = OvalDistance(own, Bounds.X + x, Bounds.Y + y);
+                var their = OvalDistance(other, Bounds.X + x, Bounds.Y + y);
+                if (their >= mine) continue;
+                theirs.Add((x, y));
+                if (mine > 1.05 && their < 1) beyond++;
+            }
+            if (beyond < 0.02 * total) continue; // l'intérieur s'arrête à la voisine : deux bulles séparées
+            foreach (var (x, y) in theirs) ai[y, x] = 0;
+            changed = true;
+        }
+        if (changed) MeasureWritableRows(Interior, area);
+    }
+
+    /// <summary>Distance (au carré) au centre de l'ovale inscrit dans le cadre ; 1 = sur l'ovale.</summary>
+    private static double OvalDistance(Box box, int x, int y)
+    {
+        var dx = (x - box.X - box.Width / 2.0) / (box.Width / 2.0);
+        var dy = (y - box.Y - box.Height / 2.0) / (box.Height / 2.0);
+        return dx * dx + dy * dy;
     }
 
     /// <summary>Plage horizontale commune (coordonnées image) à toutes les lignes de y0 à y1, ou null si une ligne est vide.</summary>
@@ -156,7 +214,8 @@ public sealed class BubbleShape : IDisposable
     /// (ou le début) de son texte ; quand les deux intérieurs se rejoignent, ces lettres entrent dans le masque.
     /// Retire du masque les lignes de texte qui appartiennent nettement plus à un cadre voisin qu'au cadre
     /// <paramref name="own"/> (en part de la ligne contenue dans chaque cadre). Une ligne que les deux cadres
-    /// contiennent autant est gardée : sans indice, on ne prend pas le risque de vider une bulle.
+    /// contiennent autant va à la bulle dont elle est nettement le plus près du centre ; sans indice, elle est gardée :
+    /// on ne prend pas le risque de vider une bulle.
     /// </summary>
     /// <returns>Le nombre de lignes retirées.</returns>
     public int ExcludeNeighbours(Box own, IEnumerable<Box> neighbours)
@@ -181,7 +240,7 @@ public sealed class BubbleShape : IDisposable
                                stats.At<int>(l, (int)ConnectedComponentsTypes.Height));
             var mine = Containment(line, own);
             var theirs = others.Max(o => Containment(line, o));
-            if (theirs >= mine + 0.2) { drop[l] = true; removed++; }
+            if (theirs >= mine + 0.2 || (theirs > mine - 0.2 && InsideNeighbour(line, own, others))) { drop[l] = true; removed++; }
         }
         if (removed == 0) return 0;
 
@@ -194,11 +253,24 @@ public sealed class BubbleShape : IDisposable
         return removed;
     }
 
+    /// <summary>
+    /// Ligne contenue autant dans les deux cadres (coin commun de deux bulles soudées) : elle est à la voisine si son
+    /// milieu est nettement plus près du centre de l'ovale voisin. Les cadres imbriqués ou presque identiques n'ont pas
+    /// de côté net et ne comptent pas.
+    /// </summary>
+    private static bool InsideNeighbour(Box line, Box own, List<Box> others)
+    {
+        int x = line.X + line.Width / 2, y = line.Y + line.Height / 2;
+        var mine = OvalDistance(own, x, y);
+        return others.Any(o => o.IoU(own) < 0.5 && Containment(o, own) < 0.9 && Containment(own, o) < 0.9
+            && Containment(line, o) > 0.5 && OvalDistance(o, x, y) < mine - 0.2);
+    }
+
     private static bool Overlaps(Box a, Box b) =>
         a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
 
     /// <summary>Part (0-1) de la surface de <paramref name="part"/> contenue dans <paramref name="box"/>.</summary>
-    private static double Containment(Box part, Box box)
+    internal static double Containment(Box part, Box box)
     {
         var w = Math.Min(part.Right, box.Right) - Math.Max(part.X, box.X);
         var h = Math.Min(part.Bottom, box.Bottom) - Math.Max(part.Y, box.Y);

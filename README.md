@@ -76,7 +76,8 @@ marchent aussi. En attendant, Comic Neue (licence libre OFL, livrée) est utilis
    l'une sous l'autre) : utile pour les bulles coupées entre deux images. À l'export, l'image traduite est
    recoupée aux mêmes endroits, avec les noms et tailles d'origine. Un `.cbz` est toujours assemblé ainsi
    et l'export crée `nom_FR.cbz` (mêmes noms et ordre d'images).
-2. **1 · Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR local.
+2. **1 · Analyser** (F5) : détection des bulles et lecture du texte. Gratuit avec l'OCR local. Deux bulles
+   soudées l'une à l'autre reçoivent chacune leur cadre, donc leur propre traduction.
 3. **Corriger les cadres** si besoin :
    - clic pour sélectionner, glisser pour déplacer, poignées d'angle pour redimensionner ;
    - **texte penché** : poignée ronde au-dessus du cadre pour le faire pivoter (Maj : par pas de 15°), ou
