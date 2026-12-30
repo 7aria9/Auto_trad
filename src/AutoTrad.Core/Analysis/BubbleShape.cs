@@ -413,6 +413,9 @@ public sealed class BubbleShape : IDisposable
         var backgroundLevel = BackgroundLevel(gray);
         var interior = knownInterior ?? FindInterior(gray, pageEdges, backgroundLevel, out leaked);
         var text = FindText(gray, interior, backgroundLevel, frame, knownInterior is not null, out var letterHeight, out var letterCount);
+        // Lettres reliées au contour (point final contre la pointe de la bulle…) : absentes de l'intérieur trouvé.
+        if (knownInterior is null && !leaked)
+            letterCount += EdgeLetters.Recover(gray, interior, text, letterHeight, DarkThreshold(backgroundLevel), frame);
 
         // Couleur et uniformité du fond, hors lettres.
         using var bgMask = new Mat();
@@ -428,6 +431,9 @@ public sealed class BubbleShape : IDisposable
         if (safeMargin < 0) safeMargin = Math.Max(5, (int)(Math.Min(b.Width, b.Height) * 0.08));
         return new BubbleShape(b, interior, text, mean, maxStd <= 14, letterHeight, letterCount, safeMargin);
     }
+
+    /// <summary>Niveau de gris sous lequel un pixel est une lettre, le contour ou du dessin, pas le fond.</summary>
+    private static double DarkThreshold(double backgroundLevel) => Math.Max(40, backgroundLevel - 70);
 
     /// <summary>Niveau du fond : pixels clairs de la zone centrale (la bulle peut être légèrement teintée).</summary>
     private static double BackgroundLevel(Mat gray)
@@ -562,7 +568,7 @@ public sealed class BubbleShape : IDisposable
         var minArea = 0.03 * w * h;
         var minContact = 0.3 * Math.Min(w, h);
         using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(7, 7));
-        using var dark = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.BinaryInv);
+        using var dark = gray.Threshold(DarkThreshold(backgroundLevel), 255, ThresholdTypes.BinaryInv);
         var candidates = Enumerable.Range(1, Math.Max(0, n - 1))
             .Where(l => l != best && stats.At<int>(l, (int)ConnectedComponentsTypes.Area) >= minArea)
             .OrderByDescending(l => stats.At<int>(l, (int)ConnectedComponentsTypes.Area))
@@ -614,7 +620,7 @@ public sealed class BubbleShape : IDisposable
         var text = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.All(0));
         letterHeight = 0; letterCount = 0;
 
-        using var dark = gray.Threshold(Math.Max(40, backgroundLevel - 70), 255, ThresholdTypes.BinaryInv);
+        using var dark = gray.Threshold(DarkThreshold(backgroundLevel), 255, ThresholdTypes.BinaryInv);
         Cv2.BitwiseAnd(dark, interior, dark);
         // Rectangle plein : aucun trait ne le traverse, et ses lettres, hautes par rapport à lui, passeraient pour des traits.
         if (!rectangle) RemoveStraightLines(dark, interior);
